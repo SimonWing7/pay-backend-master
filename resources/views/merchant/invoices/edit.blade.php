@@ -80,6 +80,19 @@
                 @enderror
             </div>
 
+            @if(($invoice->link_type ?? 'personal') === 'open')
+            <div class="mb-6">
+                <label for="max_payments" class="form-label">Limit places <span class="text-gray-400 font-normal">(optional)</span></label>
+                <input type="number" name="max_payments" id="max_payments" min="1" max="100000" step="1"
+                    value="{{ old('max_payments', $invoice->max_payments) }}"
+                    class="form-input @error('max_payments') border-red-400 @enderror" placeholder="e.g. 20" style="max-width:160px;">
+                <p class="text-xs text-gray-400 mt-1">First come, first served. {{ $invoice->placesTaken() }} paid so far. Leave empty for no limit.</p>
+                @error('max_payments')
+                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+            @endif
+
             {{-- Customer Fields --}}
             @if(!$isPaid)
             <div class="mb-6">

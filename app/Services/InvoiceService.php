@@ -104,6 +104,7 @@ class InvoiceService extends Service
             'reference' => $data['reference'] ?? null,
             'link_type' => $data['link_type'] ?? 'personal',
             'custom_fields' => $data['custom_fields'] ?? null,
+            'max_payments' => ($data['link_type'] ?? 'personal') === 'open' ? ($data['max_payments'] ?? null) : null,
         ]);
 
         if (isset($data['invoice_details']) && is_array($data['invoice_details'])) {

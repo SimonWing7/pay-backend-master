@@ -67,6 +67,7 @@ class InvoiceController extends Controller
             'invoice_details.*.title'           => 'required|string|max:255',
             'merchant_entity_id'                => ['nullable', Rule::exists('merchant_entities', 'id')->where('merchant_id', $request->user()->id)],
             'link_type'                         => 'nullable|string|in:open,personal',
+            'max_payments'                      => 'nullable|integer|min:1|max:100000',
             'reference'                         => 'nullable|string|max:100',
             'new_consumer_name'                 => 'nullable|string|max:255',
             'new_consumer_email'                => 'nullable|email|max:255',
@@ -210,6 +211,7 @@ class InvoiceController extends Controller
         $validator = Validator::make($request->all(), [
             'total_fee'                => 'sometimes|numeric|min:0.01',
             'reference'                => 'nullable|string|max:100',
+            'max_payments'             => 'nullable|integer|min:1|max:100000',
             'custom_fields'            => 'nullable|array|max:5',
             'custom_fields.*.label'    => 'required_with:custom_fields.*|string|max:100',
             'custom_fields.*.required' => 'nullable',
@@ -240,6 +242,11 @@ class InvoiceController extends Controller
             }
         } else {
             $updateData['custom_fields'] = null;
+        }
+
+        // A place limit only makes sense on an open link.
+        if (($invoice->link_type ?? 'personal') !== 'open') {
+            unset($updateData['max_payments']);
         }
 
         $this->invoiceService->update($invoice, $updateData);

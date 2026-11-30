@@ -25,4 +25,9 @@ return [
     // How long a merchant who can reconcile their own payments has to act
     // before Edfundo is alerted about it too.
     'pending_escalate_hours' => (int) env('PAYMENT_PENDING_ESCALATE_HOURS', 48),
+
+    // Open links with a place limit: how long a place stays reserved for
+    // someone who has started paying but not finished. If they abandon, the
+    // place goes back on offer after this long.
+    'place_hold_minutes' => (int) env('INVOICE_PLACE_HOLD_MINUTES', 15),
 ];

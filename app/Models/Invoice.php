@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -32,6 +33,7 @@ class Invoice extends Model
         'link_emailed_at',
         'link_email_error',
         'custom_fields',
+        'max_payments',
     ];
 
     /**
@@ -62,6 +64,7 @@ class Invoice extends Model
             'total_fee' => 'double',
             'status' => InvoiceStatus::class,
             'custom_fields' => 'array',
+            'max_payments' => 'integer',
             'link_emailed_at' => 'datetime',
         ];
     }
@@ -146,6 +149,50 @@ class Invoice extends Model
     public function appUserPayments()
     {
         return $this->hasMany(AppUserPayment::class);
+    }
+
+    // -- Place limit (open links) ---------------------------------------------
+
+    public function hasPlaceLimit(): bool
+    {
+        return ($this->link_type ?? 'personal') === 'open' && $this->max_payments !== null;
+    }
+
+    /** Payments that went through. */
+    public function placesTaken(): int
+    {
+        return $this->appUserPayments()->where('status', PaymentStatus::Complete->value)->count();
+    }
+
+    /**
+     * Places reserved by someone part-way through paying: a payment started
+     * within the hold window, or one the bank accepted but never confirmed
+     * (it may well have been paid, so it keeps its place until reconciled).
+     */
+    public function placesHeld(): int
+    {
+        return $this->appUserPayments()
+            ->where('status', PaymentStatus::Initiated->value)
+            ->where(function ($q) {
+                $q->where('created_at', '>=', now()->subMinutes((int) config('invoices.place_hold_minutes', 15)))
+                  ->orWhere('lean_metadata->latest_iso_status', 'PENDING_WITH_BANK');
+            })
+            ->count();
+    }
+
+    /** Places still on offer, or null when the link has no limit. */
+    public function placesLeft(): ?int
+    {
+        if (!$this->hasPlaceLimit()) {
+            return null;
+        }
+
+        return max(0, $this->max_payments - $this->placesTaken() - $this->placesHeld());
+    }
+
+    public function isSoldOut(): bool
+    {
+        return $this->hasPlaceLimit() && $this->placesLeft() === 0;
     }
 
     /**

@@ -242,6 +242,18 @@
                 <input type="hidden" name="link_type" id="link_type" value="{{ old('link_type', 'open') }}">
                 <input type="hidden" name="invoice_type" id="invoice_type" value="{{ old('invoice_type', 'open') }}">
 
+                {{-- Place limit (open links only) --}}
+                <div id="placeLimitSection" class="mt-5">
+                    <label for="max_payments" class="form-label">Limit places <span class="text-gray-400 font-normal">(optional)</span></label>
+                    <input type="number" name="max_payments" id="max_payments" min="1" max="100000" step="1"
+                        value="{{ old('max_payments') }}" class="form-input @error('max_payments') border-red-400 @enderror"
+                        placeholder="e.g. 20" style="max-width:160px;">
+                    <p class="text-xs text-gray-400 mt-1">First come, first served: once this many people have paid, the link stops taking payments. Leave empty for no limit.</p>
+                    @error('max_payments')
+                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
                 {{-- Individual section (shown for personal link) --}}
                 <div class="individual-section mt-5" id="individualSection">
                     <div class="flex items-center gap-2 mb-4">
@@ -363,6 +375,8 @@ function selectLinkType(type) {
     ['open', 'personal'].forEach(t => {
         document.getElementById('card-' + t).classList.toggle('selected', t === type);
     });
+
+    document.getElementById('placeLimitSection').style.display = type === 'open' ? '' : 'none';
 
     const section = document.getElementById('individualSection');
     if (type === 'personal') {

@@ -74,6 +74,21 @@
                     <span class="badge-warning">{{ $invoice->status->label() }}</span>
                 @endif
             </div>
+            @if($invoice->hasPlaceLimit())
+            @php $taken = $invoice->placesTaken(); $held = $invoice->placesHeld(); $left = $invoice->placesLeft(); @endphp
+            <div>
+                <p class="text-xs text-gray-400 font-medium mb-1">Places</p>
+                <p class="text-sm font-semibold text-gray-800">
+                    {{ $taken }} of {{ $invoice->max_payments }} taken
+                    @if($left === 0) <span class="badge-danger ml-1">Sold out</span> @endif
+                </p>
+                <p class="text-xs text-gray-400 mt-0.5">
+                    {{ $left }} left
+                    @if($held > 0) &middot; {{ $held }} being paid now (held up to {{ config('invoices.place_hold_minutes') }} min) @endif
+                    @if($taken > $invoice->max_payments) &middot; <span class="text-red-500">{{ $taken - $invoice->max_payments }} over the limit</span>@endif
+                </p>
+            </div>
+            @endif
             @if($invoice->reference)
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Reference</p>

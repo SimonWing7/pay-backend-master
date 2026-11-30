@@ -132,7 +132,29 @@
 
             {{-- CTA --}}
             <div class="px-6 pb-8">
-                @if($invoice->status->value === 0 || ($invoice->link_type ?? 'personal') === 'open')
+                @php $placesLeft = $invoice->placesLeft(); @endphp
+                @if($placesLeft === 0)
+                <div class="text-center py-6">
+                    <div class="mx-auto mb-3" style="width:52px;height:52px;border-radius:50%;background:#fffbeb;display:flex;align-items:center;justify-content:center;">
+                        <i class="fas fa-ticket-alt text-amber-500 text-xl"></i>
+                    </div>
+                    <p class="font-bold text-gray-800">All places have been taken</p>
+                    <p class="text-sm text-gray-400 mt-1">This payment link is no longer accepting payments. Please contact {{ $invoice->merchant->merchant_trading_name ?? $invoice->merchant->name }} if you have any questions.</p>
+                    @if($invoice->cancelReturnUrl())
+                    <a href="{{ $invoice->cancelReturnUrl() }}" class="pay-btn mt-4" style="display:inline-flex;width:auto;padding:12px 24px;">
+                        <i class="fas fa-arrow-left"></i> Back to {{ $invoice->merchant->merchant_trading_name ?? $invoice->merchant->name }}
+                    </a>
+                    @endif
+                </div>
+
+                @elseif($invoice->status->value === 0 || ($invoice->link_type ?? 'personal') === 'open')
+
+                @if($placesLeft !== null)
+                <div class="mb-4 p-3 rounded-xl text-sm text-center font-semibold" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;">
+                    <i class="fas fa-ticket-alt mr-1"></i>
+                    {{ $placesLeft }} {{ $placesLeft === 1 ? 'place' : 'places' }} left &middot; first come, first served
+                </div>
+                @endif
 
                 @include('public.partials.pay-top', ['merchantId' => $invoice->merchant_id, 'liveBanks' => $liveBanks, 'showReward' => $invoice->merchant->show_reward_offer ?? true])
 

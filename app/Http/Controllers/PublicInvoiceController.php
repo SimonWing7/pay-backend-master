@@ -8,8 +8,10 @@ use App\Models\AppUserPayment;
 use App\Models\Invoice;
 use App\Models\LeanBank;
 use App\Services\LeanService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -62,6 +64,37 @@ class PublicInvoiceController extends Controller
 
         $validated = $request->validate($rules);
 
+        // First come, first served: when the link has a place limit, claim a
+        // place under a lock so two people can't take the last one at once.
+        // The lock is held until the payment record exists (which is what
+        // reserves the place).
+        if (!$invoice->hasPlaceLimit()) {
+            return $this->beginPayment($invoice, $validated, $lean, $uuid);
+        }
+
+        $lock = Cache::lock('invoice-places:' . $invoice->id, 30);
+
+        try {
+            $lock->block(15);
+        } catch (LockTimeoutException $e) {
+            return redirect()->route('public.invoice.show', $uuid)
+                ->withInput()
+                ->with('error', 'Lots of people are paying at the moment. Please try again in a few seconds.');
+        }
+
+        try {
+            if ($invoice->isSoldOut()) {
+                return redirect()->route('public.invoice.show', $uuid);
+            }
+
+            return $this->beginPayment($invoice, $validated, $lean, $uuid);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function beginPayment(Invoice $invoice, array $validated, LeanService $lean, string $uuid): RedirectResponse|View
+    {
         $result = $lean->createPaymentIntent($invoice, $validated['customer_email']);
 
         if (!$result['success']) {

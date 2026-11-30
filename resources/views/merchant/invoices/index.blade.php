@@ -107,6 +107,9 @@
                         {{ $invoice->consumer->name }}
                     @else
                         <span class="text-xs text-gray-400 italic">Open link</span>
+                        @if($invoice->hasPlaceLimit())
+                            <div class="text-xs text-gray-500 not-italic mt-0.5">{{ $invoice->placesTaken() }} / {{ $invoice->max_payments }} places</div>
+                        @endif
                     @endif
                 </td>
                 <td class="font-semibold text-sm text-gray-800">AED {{ number_format($invoice->total_fee, 2) }}</td>
