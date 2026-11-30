@@ -100,6 +100,20 @@ class ProductPayersTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_each_unpaid_payer_row_has_a_copy_link_button_with_their_own_link(): void
+    {
+        $unpaid = $this->payer($this->term1, 'Omar Haddad', 'Layla', null, '+971500000002');   // no email: copy is the way to share
+        $paid = $this->payer($this->term1, 'Priya Nair', 'Arjun', 'priya@example.test');
+        $paid->update(['status' => \App\Enums\InvoiceStatus::Paid]);
+
+        $html = $this->actingAs($this->merchant, 'merchants')
+            ->get(route('merchant.products.show', $this->term1->id))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-link="' . route('public.invoice.show', $unpaid->uuid) . '"', $html);
+        $this->assertStringNotContainsString(route('public.invoice.show', $paid->uuid), $html);
+        $this->assertStringContainsString('Copy link', $html);
+    }
+
     public function test_the_same_parents_on_a_second_product_are_separate_not_mixed_in(): void
     {
         $csv = self::HEADER . "Chris Daniels,Henry Daniels,chris@example.com,0501234567\n";

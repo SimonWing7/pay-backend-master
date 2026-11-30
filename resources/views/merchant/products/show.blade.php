@@ -319,6 +319,13 @@
                     @endif
                 </td>
                 <td class="text-right whitespace-nowrap">
+                    @if($unpaid)
+                    <button type="button" class="text-gray-400 hover:text-purple-600 transition-colors text-xs font-medium mr-2"
+                        data-link="{{ route('public.invoice.show', $invoice->uuid) }}" onclick="copyPayerLink(this)"
+                        title="Copy this person's payment link, e.g. to send by WhatsApp">
+                        <i class="fas fa-copy"></i> <span>Copy link</span>
+                    </button>
+                    @endif
                     @if($unpaid && $hasEmail)
                     <form method="POST" action="{{ route('merchant.invoices.resend-link', $invoice->id) }}" class="inline">
                         @csrf
@@ -462,6 +469,31 @@
 
 @push('scripts')
 <script>
+// Copies one payer's personal payment link and briefly confirms on the button.
+function copyPayerLink(btn) {
+    const link = btn.dataset.link;
+    const label = btn.querySelector('span');
+    const done = function () {
+        label.textContent = 'Copied!';
+        setTimeout(function () { label.textContent = 'Copy link'; }, 2000);
+    };
+    const fallback = function () {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { window.prompt('Copy this link:', link); }
+        document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(link).then(done).catch(fallback);
+    } else {
+        fallback();
+    }
+}
+
 function copyProductLink(link) {
     const button = document.getElementById('copyButton');
     navigator.clipboard.writeText(link).then(function() {
