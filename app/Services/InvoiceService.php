@@ -107,6 +107,7 @@ class InvoiceService extends Service
             'max_payments' => ($data['link_type'] ?? 'personal') === 'open' ? ($data['max_payments'] ?? null) : null,
             'due_date' => $data['due_date'] ?? null,
             'close_after_due' => !empty($data['due_date']) && !empty($data['close_after_due']),
+            'fallback_payment_url' => $data['fallback_payment_url'] ?? null,
         ]);
 
         if (isset($data['invoice_details']) && is_array($data['invoice_details'])) {

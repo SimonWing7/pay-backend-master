@@ -62,6 +62,8 @@
             </div>
             @endif
 
+            @include('merchant.partials.card-payment-link', ['value' => null, 'what' => 'product'])
+
             <div class="mb-6">
                 @include('merchant.partials.mandatory-fields')
 

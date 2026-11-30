@@ -36,6 +36,7 @@ class Invoice extends Model
         'max_payments',
         'due_date',
         'close_after_due',
+        'fallback_payment_url',
     ];
 
     /**
@@ -153,6 +154,20 @@ class Invoice extends Model
     public function appUserPayments()
     {
         return $this->hasMany(AppUserPayment::class);
+    }
+
+    /**
+     * The merchant's own card payment link for this payer: set on the
+     * payment link itself, or on the product it belongs to (so editing the
+     * product's link also updates every payer's link). The merchant-wide
+     * gateway URL from Settings is the fallback and is handled by the page.
+     */
+    public function cardFallbackUrl(): ?string
+    {
+        $url = $this->fallback_payment_url
+            ?: $this->invoiceDetails->map(fn ($d) => $d->product?->fallback_payment_url)->filter()->first();
+
+        return $url && preg_match('#^https?://#i', $url) ? $url : null;
     }
 
     // -- Due date -------------------------------------------------------------

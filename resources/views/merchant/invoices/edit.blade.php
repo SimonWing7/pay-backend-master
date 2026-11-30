@@ -80,6 +80,8 @@
                 @enderror
             </div>
 
+            @include('merchant.partials.card-payment-link', ['value' => $invoice->fallback_payment_url, 'what' => 'payment link'])
+
             @if(!$isPaid || ($invoice->link_type ?? 'personal') === 'open')
             <div class="mb-6">
                 <label for="due_date" class="form-label">Due date <span class="text-gray-400 font-normal">(optional)</span></label>

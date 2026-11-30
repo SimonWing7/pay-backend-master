@@ -26,7 +26,11 @@
                     // a way back to the merchant's own checkout to pick another method.
                     $cancelUrl       = $cancelUrl ?? null;
                     $merchantLabel   = $merchant->merchant_trading_name ?? $merchant->name;
-                    $hasCardFallback = $fallbackType === 'payment_gateway' && !empty($merchant->fallback_payment_url);
+                    // The merchant's card link for THIS product / payment link wins
+                    // over the one-size-fits-all gateway URL in their Settings.
+                    $cardUrl         = $cardUrl ?? null;
+                    $cardHref        = $cardUrl ?: ($fallbackType === 'payment_gateway' && !empty($merchant->fallback_payment_url) ? $merchant->fallback_payment_url : null);
+                    $hasCardFallback = !empty($cardHref);
                     $toggleLabel     = $hasCardFallback
                         ? "Can't find your bank? Pay by card instead"
                         : "My bank isn't listed yet";
@@ -48,11 +52,11 @@
                         </p>
                     </div>
                     <div class="px-4 py-4">
-                        @if($fallbackType === 'payment_gateway' && !empty($merchant->fallback_payment_url))
+                        @if($hasCardFallback)
                             <p class="text-sm mb-4" style="color:#6b7280;">
                                 You can pay by card via a secure payment page.
                             </p>
-                            <a href="{{ $merchant->fallback_payment_url }}" target="_blank" rel="noopener" onclick="return openCardFallback(this)"
+                            <a href="{{ $cardHref }}" target="_blank" rel="noopener" onclick="return openCardFallback(this)"
                                 style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:10px;font-weight:700;font-size:14px;background:linear-gradient(135deg,#3d01bd,#00bdff);color:white;text-decoration:none;">
                                 <i class="fas fa-credit-card"></i>
                                 Pay by Card

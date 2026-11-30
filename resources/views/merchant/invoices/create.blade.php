@@ -155,6 +155,9 @@
                         <p class="text-xs text-gray-400 mt-1">Your own code for reconciliation.</p>
                     </div>
                 </div>
+                <div class="mt-5">
+                    @include('merchant.partials.card-payment-link', ['value' => null, 'what' => 'payment link'])
+                </div>
             </div>
 
             {{-- Customer Fields --}}

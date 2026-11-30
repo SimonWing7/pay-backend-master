@@ -71,6 +71,8 @@
                 @enderror
             </div>
 
+            @include('merchant.partials.card-payment-link', ['value' => $product->fallback_payment_url, 'what' => 'product'])
+
             <div class="mb-6">
                 @include('merchant.partials.mandatory-fields')
 

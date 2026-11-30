@@ -156,7 +156,7 @@
                     @include('public.partials.pay-button')
                 </form>
 
-                @include('public.partials.pay-bottom', ['merchant' => $product->merchant, 'entity' => $product->merchantEntity, 'amount' => $product->fee])
+                @include('public.partials.pay-bottom', ['merchant' => $product->merchant, 'entity' => $product->merchantEntity, 'amount' => $product->fee, 'cardUrl' => (preg_match('#^https?://#i', (string) $product->fallback_payment_url) ? $product->fallback_payment_url : null)])
             </div>
         </div>
 

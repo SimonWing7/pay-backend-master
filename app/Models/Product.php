@@ -25,6 +25,7 @@ class Product extends Model
         'uuid',
         'state',
         'custom_fields',
+        'fallback_payment_url',
     ];
 
     /**
