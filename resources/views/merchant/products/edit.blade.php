@@ -72,6 +72,8 @@
             </div>
 
             <div class="mb-6">
+                @include('merchant.partials.mandatory-fields')
+
                 <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Custom Fields <span class="text-gray-400 font-normal normal-case">(up to 5)</span></p>
                 <p class="text-xs text-gray-400 mb-3">Extra info collected from the payer, e.g. "Child's Name" — shown to anyone who pays via this product's link.</p>
                 <div id="customFieldsList" class="space-y-3 mb-3">

@@ -153,4 +153,14 @@ class PaymentsExportTest extends TestCase
         $this->assertStringContainsString('"Child\'s name"', $csv);
         $this->assertStringContainsString('"Olivia"', $csv);
     }
+
+    public function test_the_product_forms_show_the_mandatory_fields(): void
+    {
+        $product = \App\Models\Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Term 2', 'description' => 'Term 2', 'fee' => 100, 'state' => 'active']);
+
+        foreach ([route('merchant.products.create'), route('merchant.products.edit', $product->id)] as $url) {
+            $this->actingAs($this->merchant, 'merchants')->get($url)
+                ->assertOk()->assertSee('Mandatory Fields')->assertSee('Mobile Number')->assertSee('Custom Fields');
+        }
+    }
 }
