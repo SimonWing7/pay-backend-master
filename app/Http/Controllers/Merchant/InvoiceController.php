@@ -136,6 +136,16 @@ class InvoiceController extends Controller
             $data['consumer_id'] = $consumer->id;
         }
 
+        // A personal link made in the dashboard stays open until it is paid or
+        // the merchant archives it: it does not time out after 24 hours and a
+        // declined attempt does not close it, so the payer can retry. That is
+        // what the 'batch' type already does (see ExpireStaleInvoices and
+        // LeanWebhookController). Links created through the API keep the
+        // documented one-shot behaviour (24 hours, closed by one failure).
+        if (($data['link_type'] ?? 'personal') === 'personal') {
+            $data['link_type'] = 'batch';
+        }
+
         $this->invoiceService->create($data);
 
         return redirect()->route('merchant.invoices.index')

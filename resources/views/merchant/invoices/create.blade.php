@@ -245,7 +245,7 @@
                     <div class="link-type-card" id="card-personal" onclick="selectLinkType('personal')">
                         <div class="icon-wrap"><i class="fas fa-user"></i></div>
                         <p class="font-semibold text-gray-800 text-sm mb-1">Personal Link</p>
-                        <p class="text-xs text-gray-500">For a specific individual. A unique link is generated for them.</p>
+                        <p class="text-xs text-gray-500">For a specific individual. A unique link is generated for them and stays open until they pay or you archive it.</p>
                     </div>
                 </div>
                 <input type="hidden" name="link_type" id="link_type" value="{{ old('link_type', 'open') }}">

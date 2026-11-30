@@ -189,4 +189,24 @@ class DueDateTest extends TestCase
             ->put(route('merchant.invoices.update', $invoice->id), ['due_date' => $this->day(30)])->assertNotFound();
         $this->assertSame($this->day(3), $invoice->fresh()->due_date->toDateString());
     }
+
+    public function test_a_personal_link_made_in_the_dashboard_stays_open_until_paid_or_archived(): void
+    {
+        $this->actingAs($this->merchant, 'merchants')->post(route('merchant.invoices.store'), [
+            'total_fee' => 450, 'link_type' => 'personal', 'new_consumer_name' => 'Sarah Thompson',
+            'new_consumer_email' => 's@example.test', 'invoice_details' => [['title' => 'Term 2', 'fee' => 450]],
+        ])->assertSessionHasNoErrors();
+
+        $invoice = Invoice::latest('id')->first();
+        Invoice::query()->update(['created_at' => now()->subDays(10)]);
+
+        $this->artisan('invoices:expire-stale')->assertSuccessful();
+
+        $this->assertSame(InvoiceStatus::Draft, $invoice->fresh()->status);
+        $this->pay($invoice)->assertOk();
+
+        $this->actingAs($this->merchant, 'merchants')->post(route('merchant.invoices.archive', $invoice->id));
+        $this->assertSame(InvoiceStatus::Archived, $invoice->fresh()->status);
+        $this->pay($invoice)->assertRedirect(route('public.invoice.show', $invoice->uuid));
+    }
 }
