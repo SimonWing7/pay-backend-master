@@ -441,6 +441,70 @@ class OnboardingTest extends TestCase
         $this->admin()->get(route('admin.lean-destinations.create'))->assertOk()->assertDontSee('DED-123456');
     }
 
+    private function destinationForm(array $extra = []): array
+    {
+        return array_merge([
+            'display_name' => 'Pinnakle Sports', 'name' => 'Pinnakle Sports LLC', 'address' => 'Office 12', 'city' => 'Dubai',
+            'account_number' => '1234567890123456', 'swift_code' => 'EBILAEAD', 'iban' => 'AE070331234567890123456',
+            'bank_type' => 'SME', 'trade_license_number' => 'DED-123456',
+        ], $extra);
+    }
+
+    public function test_creating_a_destination_from_a_merchant_saves_the_id_on_them(): void
+    {
+        $this->mock(\App\Services\LeanService::class, fn ($m) => $m->shouldReceive('createDestination')
+            ->once()->andReturn(['success' => true, 'destination_id' => 'dest-uuid-111']));
+
+        $this->admin()->post(route('admin.lean-destinations.store'), $this->destinationForm(['merchant_id' => $this->merchant->id]))
+            ->assertRedirect(route('admin.lean-destinations.create'))
+            ->assertSessionHas('destination_id', 'dest-uuid-111');
+
+        $this->assertSame('dest-uuid-111', $this->merchant->fresh()->lean_destination_id);
+    }
+
+    public function test_an_existing_destination_is_not_replaced(): void
+    {
+        $this->merchant->update(['lean_destination_id' => 'existing-id']);
+        $this->mock(\App\Services\LeanService::class, fn ($m) => $m->shouldReceive('createDestination')
+            ->once()->andReturn(['success' => true, 'destination_id' => 'dest-uuid-222']));
+
+        $this->admin()->post(route('admin.lean-destinations.store'), $this->destinationForm(['merchant_id' => $this->merchant->id]))
+            ->assertSessionHas('destination_id', 'dest-uuid-222');
+
+        $this->assertSame('existing-id', $this->merchant->fresh()->lean_destination_id);
+    }
+
+    public function test_the_blank_form_still_only_shows_the_id(): void
+    {
+        $this->mock(\App\Services\LeanService::class, fn ($m) => $m->shouldReceive('createDestination')
+            ->once()->andReturn(['success' => true, 'destination_id' => 'dest-uuid-333']));
+
+        $this->admin()->post(route('admin.lean-destinations.store'), $this->destinationForm())
+            ->assertSessionHas('destination_id', 'dest-uuid-333');
+
+        $this->assertNull($this->merchant->fresh()->lean_destination_id);
+    }
+
+    public function test_a_lean_refusal_saves_nothing_and_keeps_the_merchant_context(): void
+    {
+        $this->mock(\App\Services\LeanService::class, fn ($m) => $m->shouldReceive('createDestination')
+            ->once()->andReturn(['success' => false, 'error' => 'IBAN invalid']));
+
+        $this->admin()->post(route('admin.lean-destinations.store'), $this->destinationForm(['merchant_id' => $this->merchant->id]))
+            ->assertRedirect(route('admin.lean-destinations.create', ['merchant' => $this->merchant->id]))
+            ->assertSessionHas('error');
+
+        $this->assertNull($this->merchant->fresh()->lean_destination_id);
+    }
+
+    public function test_the_form_says_it_will_save_on_the_merchant(): void
+    {
+        $this->admin()->get(route('admin.lean-destinations.create', ['merchant' => $this->merchant->id]))
+            ->assertOk()->assertSee('saved on this merchant automatically')->assertSee('name="merchant_id"', false);
+
+        $this->admin()->get(route('admin.lean-destinations.create'))->assertOk()->assertDontSee('name="merchant_id"', false);
+    }
+
     public function test_admin_sees_the_registration_and_bank_extras(): void
     {
         $this->submitted();

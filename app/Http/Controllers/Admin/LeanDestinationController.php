@@ -14,7 +14,13 @@ class LeanDestinationController extends Controller
 {
     public function create(Request $request): View
     {
-        return view('admin.lean-destinations.create', ['prefill' => $this->prefillFromOnboarding($request->integer('merchant'))]);
+        $merchantId = $request->integer('merchant');
+
+        return view('admin.lean-destinations.create', [
+            'prefill'  => $this->prefillFromOnboarding($merchantId),
+            // When opened from a merchant's Onboarding card, the new ID is saved on them.
+            'merchant' => $merchantId ? Merchant::find($merchantId) : null,
+        ]);
     }
 
     /**
@@ -59,24 +65,45 @@ class LeanDestinationController extends Controller
             'iban'                  => 'required|string|max:34',
             'bank_type'             => 'nullable|string|max:20',
             'trade_license_number'  => 'required|string|max:100',
+            'merchant_id'           => 'nullable|integer|exists:merchants,id',
         ]);
 
         if ($validator->fails()) {
-            return redirect()->route('admin.lean-destinations.create')
+            return redirect()->route('admin.lean-destinations.create', array_filter(['merchant' => $request->input('merchant_id')]))
                 ->withErrors($validator)
                 ->withInput();
         }
 
-        $result = $lean->createDestination($validator->validated());
+        $data = $validator->validated();
+        $merchantId = $data['merchant_id'] ?? null;
+        unset($data['merchant_id']);
+
+        $result = $lean->createDestination($data);
 
         if (!$result['success']) {
-            return redirect()->route('admin.lean-destinations.create')
+            return redirect()->route('admin.lean-destinations.create', array_filter(['merchant' => $merchantId]))
                 ->withInput()
                 ->with('error', 'Lean rejected the request: ' . ($result['error'] ?? 'unknown error'));
         }
 
+        $message = 'Destination created. Copy the ID below into the merchant or entity record.';
+        $merchant = $merchantId ? Merchant::find($merchantId) : null;
+
+        // Opened from a merchant's Onboarding card: save the ID on them so it
+        // never has to be copied by hand. A merchant who already has a
+        // destination keeps it; the new ID is only shown.
+        if ($merchant) {
+            if (empty($merchant->lean_destination_id)) {
+                $merchant->update(['lean_destination_id' => $result['destination_id']]);
+                $message = "Destination created and saved on {$merchant->name}. Nothing more to paste.";
+            } else {
+                $message = "Destination created, but {$merchant->name} already has a destination ID, so it was not replaced. The new ID is below if you want to use it.";
+            }
+        }
+
         return redirect()->route('admin.lean-destinations.create')
-            ->with('success', 'Destination created — copy the ID below into the merchant or entity record.')
-            ->with('destination_id', $result['destination_id']);
+            ->with('success', $message)
+            ->with('destination_id', $result['destination_id'])
+            ->with('back_merchant', $merchant ? ['id' => $merchant->id, 'name' => $merchant->name] : null);
     }
 }

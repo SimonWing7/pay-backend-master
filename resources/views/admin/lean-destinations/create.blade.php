@@ -13,6 +13,9 @@
         <div class="flex items-center gap-3">
             <code class="flex-1 px-3 py-2 rounded-lg text-xs font-mono break-all" style="background:#ffffff;border:1px solid #a7f3d0;color:#065f46;">{{ session('destination_id') }}</code>
         </div>
+        @if(session('back_merchant'))
+        <p class="mt-3"><a href="{{ route('admin.merchants.show', session('back_merchant')['id']) }}" style="text-decoration:underline;">Back to {{ session('back_merchant')['name'] }}</a> to check the details and approve.</p>
+        @endif
     </div>
     @endif
 
@@ -27,6 +30,13 @@
 
         <form method="POST" action="{{ route('admin.lean-destinations.store') }}">
             @csrf
+
+            @if($merchant)
+            <input type="hidden" name="merchant_id" value="{{ $merchant->id }}">
+            <div class="mb-5 p-3 rounded-xl text-xs" style="background:#f5f3ff;border:1px solid #ddd6fe;color:#4c1d95;">
+                For <strong>{{ $merchant->name }}</strong>. When Lean creates the destination, its ID is saved on this merchant automatically{{ $merchant->lean_destination_id ? ', unless they already have one (this merchant does, so it will not be replaced)' : '' }}.
+            </div>
+            @endif
 
             <div class="mb-5">
                 <label for="display_name" class="form-label">Display Name <span class="text-red-400">*</span></label>

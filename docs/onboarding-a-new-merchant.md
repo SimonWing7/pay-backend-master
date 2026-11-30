@@ -177,17 +177,17 @@ The form opens **pre-filled** from what the merchant entered. Nothing is sent to
 
 > On **production** this creates a **real destination on Lean's live system**, and parents' money is paid into this account. Check the IBAN and account number twice before you continue. If Lean refuses (wrong IBAN, account number, SWIFT code, or a name with punctuation), you see a red message with Lean's reason. Correct the field and submit again.
 
-### 4b. Create it and copy the ID
+### 4b. Create it
 
-1. Click **Create Destination**.
-2. A **green box appears at the top of the page** with the ID. It is a long code with dashes, for example `3f2a9b1c-4d5e-6f70-8192-a3b4c5d6e7f8`. (It is **not** a short code like "dst_123".)
-3. **Copy it now.** The form goes blank after it is created and the ID is not shown again on that page. If you lose it, don't create a second destination for the same bank account: look it up in your Lean dashboard, or ask Lean support.
+1. Click **Create Destination**. When you opened the form from the merchant's Onboarding card, a purple note at the top says "For *the merchant's name*. When Lean creates the destination, its ID is saved on this merchant automatically."
+2. A **green box appears at the top of the page**: "Destination created and saved on *the merchant's name*. Nothing more to paste." It also shows the ID, a long code with dashes such as `3f2a9b1c-4d5e-6f70-8192-a3b4c5d6e7f8`, for your records.
+3. Click **Back to *the merchant's name*** in the green box. The amber notice in the Onboarding card is gone, and **Approve** works.
 
-### 4c. Save the ID on the merchant
+That's all: you do **not** copy the ID anywhere.
 
-1. Admin → **Merchants** → open the merchant → **Edit**.
-2. Paste the ID into **Lean Payment Destination ID** and click save.
-3. Go back to the merchant's **Onboarding** card. The amber notice about the destination should be gone, and **Approve** will work.
+**Two cases where you do something by hand**
+- **You opened the form from the left menu** (it was blank and had no purple note). The ID is shown but **not saved anywhere**, and it is not shown again. Copy it, then go to Merchants → the merchant → **Edit**, paste it into **Lean Payment Destination ID** and save. If you lose it, don't create a second destination for the same bank account: look it up in your Lean dashboard, or ask Lean support.
+- **The merchant already has a destination ID.** The green box says so and the existing ID is **not replaced**. Only use the new one if you are sure the old one is wrong: paste it in the same Edit field.
 
 **On staging** you don't need to do any of this: staging uses the test destination in its `.env` (see Step 0).
 
