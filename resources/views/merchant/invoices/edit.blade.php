@@ -80,6 +80,32 @@
                 @enderror
             </div>
 
+            @if(!$isPaid || ($invoice->link_type ?? 'personal') === 'open')
+            <div class="mb-6">
+                <label for="due_date" class="form-label">Due date <span class="text-gray-400 font-normal">(optional)</span></label>
+                <input type="date" name="due_date" id="due_date"
+                    value="{{ old('due_date', $invoice->due_date?->toDateString()) }}"
+                    class="form-input @error('due_date') border-red-400 @enderror" style="max-width:200px;">
+                <label class="flex items-center gap-2 mt-2 text-xs text-gray-600 cursor-pointer">
+                    <input type="hidden" name="close_after_due" value="0">
+                    <input type="checkbox" name="close_after_due" value="1"
+                        {{ old('close_after_due', $invoice->close_after_due) ? 'checked' : '' }}
+                        class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                    Stop accepting payments after this date
+                </label>
+                <p class="text-xs text-gray-400 mt-1">
+                    @if($invoice->isClosedForPayment())
+                        <span class="text-amber-600 font-medium">This link is closed because the due date has passed.</span> Choose a later date to reopen it.
+                    @else
+                        To extend the deadline, choose a later date. Clear the date to remove it.
+                    @endif
+                </p>
+                @error('due_date')
+                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+            @endif
+
             @if(($invoice->link_type ?? 'personal') === 'open')
             <div class="mb-6">
                 <label for="max_payments" class="form-label">Limit places <span class="text-gray-400 font-normal">(optional)</span></label>

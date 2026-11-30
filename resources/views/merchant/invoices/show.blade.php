@@ -74,6 +74,17 @@
                     <span class="badge-warning">{{ $invoice->status->label() }}</span>
                 @endif
             </div>
+            @if($invoice->due_date)
+            <div>
+                <p class="text-xs text-gray-400 font-medium mb-1">Due date</p>
+                <p class="text-sm font-semibold text-gray-800">
+                    {{ $invoice->due_date->format('d M Y') }}
+                    @if($invoice->isClosedForPayment()) <span class="badge-danger ml-1">Closed</span>
+                    @elseif($invoice->isPastDue()) <span class="badge-warning ml-1">Overdue</span> @endif
+                </p>
+                <p class="text-xs text-gray-400 mt-0.5">{{ $invoice->close_after_due ? 'Stops accepting payments after this date' : 'Late payments are still accepted' }}</p>
+            </div>
+            @endif
             @if($invoice->hasPlaceLimit())
             @php $taken = $invoice->placesTaken(); $held = $invoice->placesHeld(); $left = $invoice->placesLeft(); @endphp
             <div>

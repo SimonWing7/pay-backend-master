@@ -34,6 +34,8 @@ class Invoice extends Model
         'link_email_error',
         'custom_fields',
         'max_payments',
+        'due_date',
+        'close_after_due',
     ];
 
     /**
@@ -65,6 +67,8 @@ class Invoice extends Model
             'status' => InvoiceStatus::class,
             'custom_fields' => 'array',
             'max_payments' => 'integer',
+            'due_date' => 'date',
+            'close_after_due' => 'boolean',
             'link_emailed_at' => 'datetime',
         ];
     }
@@ -149,6 +153,21 @@ class Invoice extends Model
     public function appUserPayments()
     {
         return $this->hasMany(AppUserPayment::class);
+    }
+
+    // -- Due date -------------------------------------------------------------
+
+    /** Merchants are in the UAE: a due date runs to the end of that day in Dubai. */
+    public function isPastDue(): bool
+    {
+        return $this->due_date !== null
+            && now('Asia/Dubai')->toDateString() > $this->due_date->toDateString();
+    }
+
+    /** Past the due date on a link set to stop taking payments then. */
+    public function isClosedForPayment(): bool
+    {
+        return (bool) $this->close_after_due && $this->isPastDue();
     }
 
     // -- Place limit (open links) ---------------------------------------------

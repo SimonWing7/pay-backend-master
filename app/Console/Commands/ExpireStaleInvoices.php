@@ -35,6 +35,9 @@ class ExpireStaleInvoices extends Command
                 $q->whereNull('link_type')->orWhere('link_type', 'personal');
             })
             ->where('created_at', '<', $cutoff)
+            // A link with a due date lives until that date (and stays
+            // extendable), rather than expiring after the default 24 hours.
+            ->whereNull('due_date')
             ->whereDoesntHave('appUserPayments', function ($q) {
                 $q->where('lean_metadata->latest_iso_status', 'PENDING_WITH_BANK');
             })

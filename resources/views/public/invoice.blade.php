@@ -128,12 +128,31 @@
                     <span class="text-base font-bold text-gray-800">Total</span>
                     <span class="text-2xl font-extrabold gradient-text">AED {{ number_format($invoice->total_fee, 2) }}</span>
                 </div>
+                @if($invoice->due_date)
+                <p class="text-xs mt-2 text-right" style="color:{{ $invoice->isPastDue() ? '#b45309' : '#6b7280' }};">
+                    {{ $invoice->isPastDue() ? 'Was due' : 'Due by' }} {{ $invoice->due_date->format('d M Y') }}
+                </p>
+                @endif
             </div>
 
             {{-- CTA --}}
             <div class="px-6 pb-8">
                 @php $placesLeft = $invoice->placesLeft(); @endphp
-                @if($placesLeft === 0)
+                @if($invoice->isClosedForPayment())
+                <div class="text-center py-6">
+                    <div class="mx-auto mb-3" style="width:52px;height:52px;border-radius:50%;background:#fffbeb;display:flex;align-items:center;justify-content:center;">
+                        <i class="fas fa-calendar-times text-amber-500 text-xl"></i>
+                    </div>
+                    <p class="font-bold text-gray-800">This payment is now closed</p>
+                    <p class="text-sm text-gray-400 mt-1">The due date ({{ $invoice->due_date->format('d M Y') }}) has passed and this link is no longer accepting payments. Please contact {{ $invoice->merchant->merchant_trading_name ?? $invoice->merchant->name }} if you still need to pay.</p>
+                    @if($invoice->cancelReturnUrl())
+                    <a href="{{ $invoice->cancelReturnUrl() }}" class="pay-btn mt-4" style="display:inline-flex;width:auto;padding:12px 24px;">
+                        <i class="fas fa-arrow-left"></i> Back to {{ $invoice->merchant->merchant_trading_name ?? $invoice->merchant->name }}
+                    </a>
+                    @endif
+                </div>
+
+                @elseif($placesLeft === 0)
                 <div class="text-center py-6">
                     <div class="mx-auto mb-3" style="width:52px;height:52px;border-radius:50%;background:#fffbeb;display:flex;align-items:center;justify-content:center;">
                         <i class="fas fa-ticket-alt text-amber-500 text-xl"></i>

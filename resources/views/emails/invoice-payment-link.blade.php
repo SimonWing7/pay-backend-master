@@ -55,6 +55,9 @@
             <p style="margin:0 0 4px;font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;">{{ $title }}</p>
           @endif
           <p style="margin:0;font-size:36px;font-weight:700;color:#3d01bd;">AED {{ number_format($invoice->total_fee, 2) }}</p>
+          @if($invoice->due_date)
+          <p style="margin:10px 0 0;font-size:13px;color:#6b7280;">Due by {{ $invoice->due_date->format('d M Y') }}</p>
+          @endif
         </td></tr>
       </table>
 

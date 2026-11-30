@@ -68,6 +68,8 @@ class InvoiceController extends Controller
             'merchant_entity_id'                => ['nullable', Rule::exists('merchant_entities', 'id')->where('merchant_id', $request->user()->id)],
             'link_type'                         => 'nullable|string|in:open,personal',
             'max_payments'                      => 'nullable|integer|min:1|max:100000',
+            'due_date'                          => 'nullable|date|after_or_equal:today',
+            'close_after_due'                   => 'nullable|boolean',
             'reference'                         => 'nullable|string|max:100',
             'new_consumer_name'                 => 'nullable|string|max:255',
             'new_consumer_email'                => 'nullable|email|max:255',
@@ -212,6 +214,8 @@ class InvoiceController extends Controller
             'total_fee'                => 'sometimes|numeric|min:0.01',
             'reference'                => 'nullable|string|max:100',
             'max_payments'             => 'nullable|integer|min:1|max:100000',
+            'due_date'                 => 'nullable|date',
+            'close_after_due'          => 'nullable|boolean',
             'custom_fields'            => 'nullable|array|max:5',
             'custom_fields.*.label'    => 'required_with:custom_fields.*|string|max:100',
             'custom_fields.*.required' => 'nullable',
@@ -242,6 +246,11 @@ class InvoiceController extends Controller
             }
         } else {
             $updateData['custom_fields'] = null;
+        }
+
+        // Without a due date there is nothing to close after.
+        if (array_key_exists('due_date', $updateData) && empty($updateData['due_date'])) {
+            $updateData['close_after_due'] = false;
         }
 
         // A place limit only makes sense on an open link.

@@ -132,9 +132,18 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="form-label">Due Date <span class="text-gray-400 font-normal">(optional)</span></label>
-                        <input type="date" name="due_date"
+                        <input type="date" name="due_date" min="{{ now('Asia/Dubai')->toDateString() }}"
                             value="{{ old('due_date') }}"
-                            class="form-input">
+                            class="form-input @error('due_date') border-red-400 @enderror">
+                        @error('due_date')
+                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                        @enderror
+                        <label class="flex items-center gap-2 mt-2 text-xs text-gray-600 cursor-pointer">
+                            <input type="hidden" name="close_after_due" value="0">
+                            <input type="checkbox" name="close_after_due" value="1" {{ old('close_after_due') ? 'checked' : '' }}
+                                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                            Stop accepting payments after this date
+                        </label>
                     </div>
                     <div>
                         <label class="form-label">Reference <span class="text-gray-400 font-normal">(optional)</span></label>

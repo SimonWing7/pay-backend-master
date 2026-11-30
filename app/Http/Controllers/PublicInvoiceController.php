@@ -48,6 +48,10 @@ class PublicInvoiceController extends Controller
                 ->with('error', 'This invoice cannot be paid — it has already been paid or is no longer active.');
         }
 
+        if ($invoice->isClosedForPayment()) {
+            return redirect()->route('public.invoice.show', $uuid);
+        }
+
         $rules = [
             'customer_name'   => 'required|string|max:255',
             'customer_email'  => 'required|email|max:255',
