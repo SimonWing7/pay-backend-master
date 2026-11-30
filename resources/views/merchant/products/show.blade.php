@@ -361,7 +361,7 @@
 {{-- Reminders --}}
 <div class="card p-6 mb-6">
     <h3 class="text-sm font-semibold text-gray-700 mb-1">Payment Reminders</h3>
-    <p class="text-xs text-gray-400 mb-4">Scheduled emails sent to anyone still unpaid under this product on the chosen date. Already-paid individuals are automatically skipped.</p>
+    <p class="text-xs text-gray-400 mb-4">Scheduled emails sent to anyone still unpaid under this product on the chosen date. Already-paid individuals are automatically skipped. Please note, that the reminders are sent from an Edfundo Pay email address.</p>
 
     @if($reminders->count() > 0)
     <div class="space-y-2 mb-4">
