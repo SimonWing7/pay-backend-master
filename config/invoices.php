@@ -29,5 +29,5 @@ return [
     // Open links with a place limit: how long a place stays reserved for
     // someone who has started paying but not finished. If they abandon, the
     // place goes back on offer after this long.
-    'place_hold_minutes' => (int) env('INVOICE_PLACE_HOLD_MINUTES', 15),
+    'place_hold_minutes' => (int) env('INVOICE_PLACE_HOLD_MINUTES', 90),
 ];

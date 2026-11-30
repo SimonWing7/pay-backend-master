@@ -174,7 +174,7 @@ class Invoice extends Model
         return $this->appUserPayments()
             ->where('status', PaymentStatus::Initiated->value)
             ->where(function ($q) {
-                $q->where('created_at', '>=', now()->subMinutes((int) config('invoices.place_hold_minutes', 15)))
+                $q->where('created_at', '>=', now()->subMinutes((int) config('invoices.place_hold_minutes', 90)))
                   ->orWhere('lean_metadata->latest_iso_status', 'PENDING_WITH_BANK');
             })
             ->count();
