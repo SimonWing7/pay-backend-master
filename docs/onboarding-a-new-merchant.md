@@ -33,7 +33,38 @@ Nothing carries over from staging. When the merchant is ready, you create them a
 3. Leave **"Email the owner a welcome link"** and **"Account active"** ticked, and **tick "Skip onboarding"**. The staging account is then usable straight away: no trade licence, bank details or approval needed, and payments settle to Lean's test destination automatically.
 4. Click **Create Merchant**. The merchant gets a welcome email pointing at staging. They set a password (a **different** one from their production password) and sign in.
 
-> **Want them to see the onboarding screens too?** Leave "Skip onboarding" unticked instead. They complete the steps, you review them as in Step 3, then to approve you need a destination ID and an IBAN on the merchant (Edit). Use Lean's sandbox destination ID (print it on the staging server with `sudo grep LEAN_PAYMENT_DESTINATION_ID /var/www/edfundo-pay/.env`) and any IBAN-format value.
+> **Want them to see the onboarding screens too?** Leave "Skip onboarding" unticked instead. They complete the steps, you review them as in Step 3, then to approve you need a destination ID and an IBAN on the merchant (Edit). Use Lean's sandbox destination ID (print it on the staging server with `sudo grep LEAN_PAYMENT_DESTINATION_ID /var/www/edfundo-pay/.env`) and any IBAN-format value. The values to type into the onboarding screens are in the next section.
+
+### Test details for the onboarding screens (staging only)
+
+There is no mock bank. Staging only checks that each value is in the right **format**, so made-up values work. **Never use a real IBAN or card on staging.**
+
+**Bank details (step 3 of onboarding)**
+
+| Field | Example to enter | Rule |
+|---|---|---|
+| Account holder name | Arcadia School LLC | Any text |
+| Bank name | Test Bank | Any text |
+| IBAN | `AE070331234567890123456` | `AE` followed by exactly 21 digits (23 characters). Spaces are removed automatically. Not checked against a real bank |
+| Account number | `1234567890123` | Letters and digits only |
+| SWIFT code | `TESTAEAA` | 8 or 11 characters, capitals: 6 letters, then 2 letters or digits, optionally 3 more |
+
+Nothing is paid out to this account on staging. Payments settle to Lean's sandbox destination.
+
+**Card for the monthly fee (step 5 of onboarding, only when platform billing is switched on)**
+
+The card is entered on Telr's page in **test mode**. Use one of Telr's test cards:
+
+| Field | Enter |
+|---|---|
+| Card number | `4000 0000 0000 0002` (Visa, no 3D Secure step) |
+| Expiry | Any future date, for example `12/30` |
+| CVV | `123` |
+| Name | Anything |
+
+Other Telr test cards: `4111 1111 1111 1111` (Visa) and `5454 5454 5454 5454` (Mastercard) show a simulated 3D Secure screen. To test a failure, use any CVV other than `123`: Telr declines it. A three-digit CVV made from a Telr response code simulates that decline, for example `041` for insufficient funds. The full list is at [Telr test cards](https://docs.telr.com/reference/test-cards).
+
+If a test card is refused outright, check the staging server is in Telr test mode: `sudo grep TELR_TEST_MODE /var/www/edfundo-pay/.env` should say `true` (or not appear at all). If it says `false`, real cards would be charged.
 
 ### Make a test payment (everyone)
 
