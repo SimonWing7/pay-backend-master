@@ -234,7 +234,7 @@
 
             <div class="mb-5">
                 <label for="lean_destination_id" class="form-label">Lean Payment Destination ID</label>
-                <input type="text" name="lean_destination_id" id="lean_destination_id" value="{{ old('lean_destination_id', $merchant->lean_destination_id) }}" placeholder="e.g. dst_a1b2c3d4"
+                <input type="text" name="lean_destination_id" id="lean_destination_id" value="{{ old('lean_destination_id', $merchant->lean_destination_id) }}" placeholder="Paste the ID Lean gave you (a long code with dashes)"
                     class="form-input @error('lean_destination_id') border-red-400 @enderror">
                 <p class="text-xs text-gray-400 mt-1">
                     Created for this merchant's bank account. If left blank, payments fall back to the platform's default destination — only correct if this merchant hasn't been given their own yet.
@@ -433,7 +433,7 @@
                 <div>
                     <label for="entity_lean_destination_id" class="form-label">Lean Destination ID <span class="text-gray-400 font-normal">(optional)</span></label>
                     <input type="text" name="lean_destination_id" id="entity_lean_destination_id" value="{{ old('lean_destination_id') }}"
-                        placeholder="e.g. dst_a1b2c3d4"
+                        placeholder="Paste the ID Lean gave you (a long code with dashes)"
                         class="form-input @error('lean_destination_id', 'entity') border-red-400 @enderror">
                     @error('lean_destination_id', 'entity')
                         <p class="text-red-500 text-xs mt-1">{{ $message }}</p>

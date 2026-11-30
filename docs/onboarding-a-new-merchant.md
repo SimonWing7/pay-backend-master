@@ -158,12 +158,38 @@ Admin → **Merchants**. A banner at the top shows how many are waiting ("1 merc
 
 ## Step 4. Create their Lean destination (admin)
 
-Approval is **refused until the merchant has a Lean destination ID**. Lean is how payments are settled into their bank account.
+**What this is:** a Lean *destination* is the merchant's bank account registered with Lean, so Lean knows where to send each parent's payment. You create it once per merchant. Lean gives you back an **ID**, and you save that ID on the merchant. Approval is **refused until the merchant has one**.
 
-1. In the merchant's **Onboarding** card, click **create their Lean destination**. This opens the Lean Destinations form **pre-filled** from what the merchant entered: display name, legal account holder name (punctuation removed, as Lean requires), address, city, account number, SWIFT code, IBAN and trade licence number. (You can also reach the form from **Lean Destinations** in the left menu, but then it's blank.)
-2. Check the pre-filled details against the bank letter or trade licence. This creates a real destination on Lean's live system, so double-check the IBAN and account number.
-3. Submit, then copy the destination ID Lean returns (looks like `dst_a1b2c3d4`).
-4. Admin → open the merchant → **Edit**. Paste it into **Lean Payment Destination ID** and save.
+**Where to start:** Admin → **Merchants** → open the merchant. In the **Onboarding** card, the amber notice says "Before approving, **create their Lean destination**". Click that link. (Using the **Lean Destinations** item in the left menu works too, but the form is then blank.)
+
+### 4a. Check the form
+
+The form opens **pre-filled** from what the merchant entered. Nothing is sent to Lean yet.
+
+| Field | What it should be |
+|---|---|
+| Display Name | Their trading name, for your reference. Can be edited |
+| Legal Account Holder Name | Exactly as on the bank account, **letters, numbers and spaces only**. Punctuation is already removed ("FZ-LLC" becomes "FZLLC"). Lean rejects anything else |
+| Address, City | Their registered address (from the trade licence) |
+| Account Number, SWIFT Code, IBAN | From the bank step. Compare the IBAN with the bank letter if they uploaded one |
+| Bank Type | Leave as **SME** (a business account). Only choose RETAIL for a personal account |
+| Trade License Number | From the registration step. Compare it with the trade licence |
+
+> On **production** this creates a **real destination on Lean's live system**, and parents' money is paid into this account. Check the IBAN and account number twice before you continue. If Lean refuses (wrong IBAN, account number, SWIFT code, or a name with punctuation), you see a red message with Lean's reason. Correct the field and submit again.
+
+### 4b. Create it and copy the ID
+
+1. Click **Create Destination**.
+2. A **green box appears at the top of the page** with the ID. It is a long code with dashes, for example `3f2a9b1c-4d5e-6f70-8192-a3b4c5d6e7f8`. (It is **not** a short code like "dst_123".)
+3. **Copy it now.** The form goes blank after it is created and the ID is not shown again on that page. If you lose it, don't create a second destination for the same bank account: look it up in your Lean dashboard, or ask Lean support.
+
+### 4c. Save the ID on the merchant
+
+1. Admin → **Merchants** → open the merchant → **Edit**.
+2. Paste the ID into **Lean Payment Destination ID** and click save.
+3. Go back to the merchant's **Onboarding** card. The amber notice about the destination should be gone, and **Approve** will work.
+
+**On staging** you don't need to do any of this: staging uses the test destination in its `.env` (see Step 0).
 
 While you're in **Edit**, also check:
 
