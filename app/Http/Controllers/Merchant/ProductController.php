@@ -191,7 +191,7 @@ class ProductController extends Controller
             ->with('success', "Product state changed to {$newState} successfully");
     }
 
-    public function exportPayments(Request $request, int $id): StreamedResponse
+    public function exportPayments(Request $request, int $id): \Illuminate\Http\Response
     {
         $merchantId = $request->user()->id;
         $product = $this->productService->getById($id, $merchantId);
@@ -204,44 +204,12 @@ class ProductController extends Controller
 
         $filename = 'product_' . $product->id . '_payments_' . date('Y-m-d_His') . '.csv';
 
-        $headers = [
-            'Content-Type' => 'text/csv',
+        $csv = app(\App\Services\PaymentCsvExporter::class)->build($payments);
+
+        return response($csv, 200, [
+            'Content-Type'        => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ];
-
-        $callback = function () use ($payments, $product) {
-            $file = fopen('php://output', 'w');
-            
-            // Add BOM for UTF-8
-            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-            
-            // Headers
-            fputcsv($file, ['Payment ID', 'Consumer Name', 'Consumer ID', 'Invoice UUID', 'Status', 'Product Fee', 'Created At']);
-
-            // Data rows
-            foreach ($payments as $payment) {
-                // Get the product fee from invoice details
-                $productFee = 0;
-                if ($payment->invoice && $payment->invoice->invoiceDetails) {
-                    $productDetail = $payment->invoice->invoiceDetails->firstWhere('product_id', $product->id);
-                    $productFee = $productDetail->fee ?? 0;
-                }
-
-                fputcsv($file, [
-                    $payment->id,
-                    $payment->invoice->consumer->name ?? 'N/A',
-                    $payment->invoice->consumer->id ?? 'N/A',
-                    $payment->invoice->uuid ?? 'N/A',
-                    $payment->status->label(),
-                    $productFee,
-                    $payment->created_at->format('Y-m-d H:i:s'),
-                ]);
-            }
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        ]);
     }
 
     /**
