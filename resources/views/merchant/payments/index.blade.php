@@ -19,6 +19,10 @@
             placeholder="Search by name or token…"
             class="form-input flex-1 min-w-48 text-sm py-2">
 
+        <input type="text" name="link" value="{{ request('link') }}"
+            placeholder="Payment link # or name"
+            class="form-input text-sm py-2 w-52" title="Filter by payment link number (e.g. 12), name or reference">
+
         <select name="status" class="form-input text-sm py-2 w-40">
             <option value="">All Statuses</option>
             <option value="0"  {{ request('status') === '0'  ? 'selected' : '' }}>Initiated</option>
@@ -102,7 +106,10 @@
                     @endif
                 </td>
                 <td class="text-sm text-gray-600">{{ $payment->invoice->consumer->name ?? '—' }}</td>
-                <td class="text-sm text-gray-700">{{ $title ?? '—' }}</td>
+                <td class="text-sm text-gray-700">
+                    {{ $title ?? '—' }}
+                    <div class="text-xs text-gray-400">Link #{{ $payment->invoice_id }}</div>
+                </td>
                 <td class="font-semibold text-sm text-gray-800">AED {{ number_format($payment->invoice->total_fee ?? 0, 2) }}</td>
                 <td>
                     @if($payment->isNeedsReview())

@@ -49,6 +49,31 @@ class PaymentService extends Service
             $query->whereDate('created_at', '<=', $filters['date_to']);
         }
 
+        // A particular payment link: its number (#12), its name/title or product
+        // name, or the reference it was created with.
+        if (!empty($filters['link'])) {
+            $link = trim(ltrim(trim((string) $filters['link']), '#'));
+            if ($link !== '') {
+                $like = '%' . addcslashes($link, '%_\\') . '%';
+                $query->whereHas('invoice', function ($q) use ($link, $like) {
+                    $q->where(function ($q) use ($link, $like) {
+                        if (ctype_digit($link)) {
+                            // A number means "link number" (or an all-digit
+                            // reference, such as an order number): exact
+                            // matches only, so "2" doesn't match "Term 2".
+                            $q->where('id', (int) $link)->orWhere('reference', $link);
+                            return;
+                        }
+                        $q->where('reference', 'like', $like)
+                          ->orWhereHas('invoiceDetails', function ($d) use ($like) {
+                              $d->where('title', 'like', $like)
+                                ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like));
+                          });
+                    });
+                });
+            }
+        }
+
         if (!empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
