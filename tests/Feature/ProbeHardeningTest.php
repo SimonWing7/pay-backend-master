@@ -104,4 +104,20 @@ class ProbeHardeningTest extends TestCase
 
         Log::shouldHaveReceived('error')->withArgs(fn ($msg) => $msg === 'Referral webhook: invalid signature')->once();
     }
+
+    public function test_the_old_mobile_app_api_is_gone_but_the_live_apis_remain(): void
+    {
+        // Edfundo Pay has no mobile app: nobody can sign up or send payment-flow events.
+        $this->postJson('/api/v1/app/signup', [])->assertNotFound();
+        $this->postJson('/api/v1/app/login', ['device_id' => 'x'])->assertNotFound();
+        $this->postJson('/api/v1/app/payments/flow/success', ['sdk_token' => 'x', 'payload' => []])->assertNotFound();
+        $this->assertSame(0, \App\Models\AppUser::count());
+
+        // What merchants and checkout rely on is untouched.
+        $this->getJson('/api/v1/payments')->assertStatus(401);       // merchant API key required
+        $this->postJson('/api/v1/payment-links', [])->assertStatus(401);
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('webhooks.nymcard'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('banks.index'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('webhook.lean'));
+    }
 }
