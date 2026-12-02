@@ -34,11 +34,13 @@ class LeanWebhookController extends Controller
         $signature = $request->header('lean-signature') ?? $request->header('x-lean-signature') ?? '';
 
         if (!$lean->verifyWebhookSignature($rawBody, $signature)) {
-            // error, not warning: a mismatched webhook secret silently
-            // breaks every payment confirmation, not just this one request —
-            // worth an immediate alert rather than something only found by
-            // scrolling through logs after customers start complaining.
-            Log::error('Lean webhook: invalid signature', [
+            // A call that carries a signature but fails the check means the
+            // webhook secret is probably mismatched — that silently breaks
+            // every payment confirmation, so it pages Slack (error). A call
+            // with no signature at all can't be Lean (it always signs) — it's
+            // someone probing the URL, so it is logged but doesn't page.
+            $level = $signature === '' ? 'warning' : 'error';
+            Log::log($level, 'Lean webhook: invalid signature', [
                 'signature' => $signature,
                 'ip'        => $request->ip(),
             ]);

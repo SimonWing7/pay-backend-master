@@ -315,13 +315,12 @@ class MerchantController extends Controller
             return back()->with('status', 'If that email is registered, a reset link is on its way.');
         }
 
-        $status = Password::broker('merchants')->sendResetLink(
-            $request->only('email')
-        );
+        // The broker's own status says "no such user" or "throttled" — both
+        // would tell a stranger whether an address is registered, so the
+        // result is deliberately ignored: same message for every address.
+        Password::broker('merchants')->sendResetLink($request->only('email'));
 
-        return $status === Password::RESET_LINK_SENT
-            ? back()->with('status', 'If that email is registered, a reset link is on its way.')
-            : back()->withErrors(['email' => __($status)]);
+        return back()->with('status', 'If that email is registered, a reset link is on its way.');
     }
 
     public function showResetPasswordForm(Request $request, string $token): View

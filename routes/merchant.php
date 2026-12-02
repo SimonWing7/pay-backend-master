@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/merchant/login', [App\Http\Controllers\Merchant\MerchantController::class, 'showLoginForm'])->name('merchant.login');
 Route::post('/merchant/login', [App\Http\Controllers\Merchant\MerchantController::class, 'login'])->middleware('throttle:5,1')->name('merchant.login.post');
 Route::get('/merchant/forgot-password',      [App\Http\Controllers\Merchant\MerchantController::class, 'showForgotPasswordForm'])->name('merchant.password.forgot');
-Route::post('/merchant/forgot-password',     [App\Http\Controllers\Merchant\MerchantController::class, 'sendResetLink'])->name('merchant.password.forgot.post');
+Route::post('/merchant/forgot-password',     [App\Http\Controllers\Merchant\MerchantController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('merchant.password.forgot.post');
 Route::get('/merchant/reset-password/{token}', [App\Http\Controllers\Merchant\MerchantController::class, 'showResetPasswordForm'])->name('merchant.password.reset');
 Route::post('/merchant/reset-password',      [App\Http\Controllers\Merchant\MerchantController::class, 'resetPassword'])->name('merchant.password.reset.post');
 Route::get('/merchant/team/accept/{token}',  [App\Http\Controllers\Merchant\TeamAcceptController::class, 'show'])->name('merchant.team.accept');

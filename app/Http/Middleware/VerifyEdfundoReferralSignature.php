@@ -23,7 +23,9 @@ class VerifyEdfundoReferralSignature
         $signature = $request->header('X-Edfundo-Pay-Signature');
 
         if (!$signature) {
-            Log::error('Referral webhook: missing signature header', ['ip' => $request->ip()]);
+            // Warning, not error: the Edfundo app always signs, so an
+            // unsigned call is someone probing the URL — logged, no page.
+            Log::warning('Referral webhook: missing signature header', ['ip' => $request->ip()]);
             return response()->json(['error' => 'Missing signature'], 401);
         }
 
