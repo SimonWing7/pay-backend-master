@@ -282,6 +282,8 @@
 
 @include('admin.merchants._onboarding')
 
+@include('admin.merchants._two-factor')
+
 {{-- Billing --}}
 <div class="card p-6 mb-6">
     <div class="flex items-center justify-between mb-4">

@@ -67,6 +67,7 @@ class MerchantService extends Service
 
         if (app()->bound('session.store') && request()->hasSession()) {
             request()->session()->regenerate();
+            request()->session()->forget(MerchantTwoFactorService::SESSION_KEY);
 
             if ($member) {
                 request()->session()->put('merchant_member_id', $member->id);
@@ -81,7 +82,7 @@ class MerchantService extends Service
         Auth::guard('merchants')->logout();
 
         if (request()->hasSession()) {
-            request()->session()->forget('merchant_member_id');
+            request()->session()->forget(['merchant_member_id', MerchantTwoFactorService::SESSION_KEY]);
         }
     }
 

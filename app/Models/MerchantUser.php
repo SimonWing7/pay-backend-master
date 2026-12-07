@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
  */
 class MerchantUser extends Model
 {
+    use Concerns\HasTwoFactor;
+
     public const ROLE_OWNER = 'owner';
     public const ROLE_STAFF = 'staff';
     public const ROLE_VIEWER = 'viewer';

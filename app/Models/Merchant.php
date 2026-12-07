@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class Merchant extends Authenticatable
 {
-    use HasFactory, Notifiable, SoftDeletes;
+    use HasFactory, Notifiable, SoftDeletes, \App\Models\Concerns\HasTwoFactor;
 
     /**
      * The attributes that are mass assignable.

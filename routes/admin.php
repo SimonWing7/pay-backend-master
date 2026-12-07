@@ -43,6 +43,7 @@ Route::middleware(['auth:admin', 'admin.require-2fa-invite'])->prefix('admin')->
         Route::post('/{id}/welcome', [App\Http\Controllers\Admin\MerchantOnboardingController::class, 'welcome'])->name('welcome');
         Route::get('/{id}/onboarding/documents/{type}', [App\Http\Controllers\Admin\MerchantOnboardingController::class, 'document'])->name('onboarding.document');
         Route::post('/{id}/toggle-active', [App\Http\Controllers\Admin\MerchantController::class, 'toggleActive'])->name('toggle-active');
+        Route::post('/{id}/two-factor/reset', [App\Http\Controllers\Admin\MerchantTwoFactorController::class, 'reset'])->name('two-factor.reset');
         Route::delete('/{id}', [App\Http\Controllers\Admin\MerchantController::class, 'delete'])->name('delete');
 
         // Legal entities (companies/trade licenses) under a merchant — see

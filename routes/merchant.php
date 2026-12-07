@@ -13,8 +13,20 @@ Route::get('/merchant/team/accept/{token}',  [App\Http\Controllers\Merchant\Team
 Route::post('/merchant/team/accept/{token}', [App\Http\Controllers\Merchant\TeamAcceptController::class, 'store'])->middleware('throttle:10,1')->name('merchant.team.accept.post');
 Route::post('/merchant/logout', [App\Http\Controllers\Merchant\MerchantController::class, 'logout'])->name('merchant.logout');
 
+// Two-factor: signed in with a password, but not yet allowed into the dashboard.
+Route::middleware(['auth:merchants', 'merchant.member'])->prefix('merchant/two-factor')->name('merchant.two-factor.')->group(function () {
+    $c = App\Http\Controllers\Merchant\TwoFactorController::class;
+    Route::get('/setup', [$c, 'showSetup'])->name('setup');
+    Route::post('/setup', [$c, 'confirmSetup'])->name('setup.post');
+    Route::get('/challenge', [$c, 'showChallenge'])->name('challenge');
+    Route::post('/challenge', [$c, 'verifyChallenge'])->name('challenge.post');
+    Route::post('/help', [$c, 'requestHelp'])->name('help');
+    Route::get('/recovery-codes', [$c, 'recoveryCodes'])->name('recovery-codes');
+    Route::get('/done', [$c, 'done'])->name('done');
+});
+
 // Merchant protected routes
-Route::middleware(['auth:merchants', 'merchant.member', 'merchant.password.change'])->prefix('merchant')->name('merchant.')->group(function () {
+Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchant.password.change'])->prefix('merchant')->name('merchant.')->group(function () {
     // Password change routes (must be accessible even when password change is required)
     Route::get('/password/change', [App\Http\Controllers\Merchant\MerchantController::class, 'showChangePasswordForm'])->name('password.change')->withoutMiddleware('merchant.password.change');
     Route::post('/password/change', [App\Http\Controllers\Merchant\MerchantController::class, 'changePassword'])->name('password.change.post')->withoutMiddleware('merchant.password.change');
@@ -107,6 +119,10 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.password.chang
         Route::get('/password', [App\Http\Controllers\Merchant\MerchantController::class, 'showSettingsChangePasswordForm'])->name('password');
         Route::post('/password', [App\Http\Controllers\Merchant\MerchantController::class, 'settingsChangePassword'])->name('password.post');
 
+        Route::get('/two-factor', [App\Http\Controllers\Merchant\TwoFactorController::class, 'settings'])->name('two-factor');
+        Route::post('/two-factor/recovery-codes', [App\Http\Controllers\Merchant\TwoFactorController::class, 'regenerateCodes'])->middleware('throttle:5,1')->name('two-factor.codes');
+        Route::post('/two-factor/change-device', [App\Http\Controllers\Merchant\TwoFactorController::class, 'changeDevice'])->middleware('throttle:5,1')->name('two-factor.change');
+
         Route::middleware('merchant.owner')->group(function () {
             Route::get('/profile', [App\Http\Controllers\Merchant\MerchantController::class, 'showProfile'])->name('profile');
             Route::post('/profile', [App\Http\Controllers\Merchant\MerchantController::class, 'updateProfile'])->name('profile.post');
@@ -137,7 +153,7 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.password.chang
 
 
 // ── Referral tracking ─────────────────────────────────────────────────────────
-Route::middleware(['auth:merchants', 'merchant.member', 'merchant.owner', 'merchant.password.change'])->prefix('merchant')->name('merchant.')->group(function () {
+Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchant.owner', 'merchant.password.change'])->prefix('merchant')->name('merchant.')->group(function () {
     Route::get('/referrals',        [App\Http\Controllers\Merchant\ReferralController::class, 'index'])->name('referrals.index');
     Route::get('/referrals/export', [App\Http\Controllers\Merchant\ReferralController::class, 'export'])->name('referrals.export');
 });

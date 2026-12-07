@@ -24,7 +24,10 @@ use Symfony\Component\HttpFoundation\Response;
 class ResolveMerchantMember
 {
     /** Routes a read-only viewer may still POST to. */
-    private const VIEWER_WRITABLE = ['merchant.logout', 'merchant.settings.password.post'];
+    private const VIEWER_WRITABLE = [
+        'merchant.logout', 'merchant.settings.password.post',
+        'merchant.two-factor.*', 'merchant.settings.two-factor.*',
+    ];
 
     public function handle(Request $request, Closure $next): Response
     {
