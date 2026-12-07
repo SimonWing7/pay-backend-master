@@ -7,7 +7,7 @@ For Edfundo staff. Takes about 10 minutes of your time, plus whatever the mercha
 0. *(Recommended for anyone integrating by API or website)* Set up a test account on **staging** first.
 1. Collect the trade licence and the owner's email (outside the system).
 2. Create the merchant in admin with the welcome email ticked.
-3. The merchant sets their password and completes five short steps.
+3. The merchant sets their password, sets up **two-factor sign-in** and completes five short steps.
 4. You review what they submitted, create their Lean payment destination, and approve.
 5. The merchant is live: they can send payment links and take payments.
 
@@ -68,6 +68,8 @@ If a test card is refused outright, check the staging server is in Telr test mod
 
 ### Make a test payment (everyone)
 
+Do this signed in as the merchant (staging asks for **two-factor sign-in** too, see *Two-factor sign-in* below), or ask them to do it.
+
 1. In the merchant's staging dashboard, create a small payment link (for example AED 1.00): **Invoices → New**, or from a product.
 2. Open the link and pay it with a Lean **sandbox test bank**. The test bank login is in section 13 of the *Edfundo Pay Merchant API Integration Guide*.
 3. Back in the dashboard, check the payment shows as **Paid**.
@@ -82,6 +84,7 @@ If a test card is refused outright, check the staging server is in Telr test mod
 ### Things to watch on staging
 
 - **Real emails are sent.** Welcome emails, payment links and reminders all go to real addresses. Don't upload real parents or customers on staging; use test addresses you control.
+- **Two-factor sign-in applies on staging as well**, and is separate from production: someone using both has two entries in their authenticator app, and the codes are not interchangeable. Whoever sets up a login holds its codes, so give each person their own team login instead of sharing one.
 - **Staging is not live.** A merchant working on staging still cannot take real payments. They are live only once approved on production.
 - **Clean up.** After go-live, untick **Account active** on the staging account (or delete it) so old test accounts don't pile up.
 
@@ -94,6 +97,8 @@ If a test card is refused outright, check the staging server is in Telr test mod
 | Copy of the **trade licence** | Your own record. The merchant also types the licence number and address in onboarding |
 | **Email address for the owner's login** | This becomes their sign-in. Use a real mailbox they check. It can't already be used by another merchant or team member |
 | Business name as it should appear to payers | They can edit it themselves during onboarding |
+
+Also ask them to have an **authenticator app** (Google Authenticator or Microsoft Authenticator) on their phone. They need it the first time they sign in.
 
 You do **not** need to collect their bank details, contact person or logo. The merchant enters those themselves in onboarding. The welcome email and the first onboarding screen both tell them what to have ready (trade licence, bank details, contact details), so they don't get stuck halfway.
 
@@ -123,7 +128,7 @@ The owner now gets an email, "Welcome to Edfundo Pay: set your password to get s
 Tell them to expect an email, and what will happen:
 
 1. Click **Set my password** in the email and choose a password.
-2. Sign in. The first time, they go straight into onboarding.
+2. Sign in. The first time, they must **set up two-factor sign-in**: scan the QR code with their authenticator app, type the 6-digit code, and **save the 8 recovery codes** shown once. Onboarding opens straight after.
 3. Five short steps, one per screen. They can press **Save & finish later** on any screen and come back to the same place. A banner on their dashboard shows progress ("2 of 5 steps done") with a **Continue** button.
 
 | Step | What they enter |
@@ -139,6 +144,32 @@ Tell them to expect an email, and what will happen:
 You'll get an email, "Onboarding submitted for review", if `ONBOARDING_NOTIFY_EMAIL` is set. The merchant sees a "Thanks, we have your details" page and **cannot edit** until you respond.
 
 Note: while billing is off for the platform, the card isn't asked for. This is normal until billing goes live.
+
+---
+
+## Two-factor sign-in
+
+Every merchant dashboard login needs it: the owner's account and every team member, whatever their role. It can't be skipped. API keys, Magento and webhooks are not affected.
+
+| When | What happens |
+|---|---|
+| First sign-in | Scan the QR code, enter the 6-digit code, save the 8 recovery codes |
+| Every later sign-in | Enter the 6-digit code from the app |
+| Phone not to hand | Enter one of the recovery codes instead. Each works once |
+| New phone, can still sign in | **Settings → Two-Factor → Set up a new phone** |
+| Running low on recovery codes | **Settings → Two-Factor → Generate new codes** |
+
+**Don't set it up for them.** Whoever scans the QR code holds the codes. Until a login has set it up, anyone with its password could do so, so ask new merchants and team members to sign in soon.
+
+### If someone can't get their code
+
+They press **"Can't get your code? Contact Edfundo Pay"** on the code screen. You get an email, "2FA help needed", with their business, name, email, any phone number and message, and a link to the merchant in admin. It goes to `SUPPORT_EMAIL`, or to all admin accounts if that isn't set.
+
+1. **Confirm it really is them.** Call a number you already hold for the business (the trade licence file, the onboarding contact), not only the number typed into the request. Someone with a stolen password could send the same request. For a team member, you can also confirm with the account owner.
+2. Admin → **Merchants** → open the merchant → **Two-factor sign-in** card → **Reset 2FA** next to the right person.
+3. They get an email saying it was reset. Tell them to delete the old "Edfundo Pay" entry from their app, sign in, and scan the new QR code.
+
+If you have any doubt about who is asking, don't reset. If you think a password has been stolen, have the real owner of that login change it with **Forgot password** before you reset anything. (Unticking **Account active** blocks sign-in, but it also stops their payers paying, so keep it for serious cases.)
 
 ---
 
@@ -222,8 +253,8 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 
 ## After they're live
 
-- **Test it once:** create a small payment link in their account (or ask them to) and pay it with a real or test bank, then check it shows as Paid.
-- **Team:** the owner can add colleagues under **Settings → Team** (Owner, Staff or Viewer roles). Nothing for you to do.
+- **Test it once:** ask them to create a small payment link, pay it with a real or test bank, then check it shows as Paid.
+- **Team:** the owner can add colleagues under **Settings → Team** (Owner, Staff or Viewer roles). Each colleague sets up their own two-factor sign-in the first time. Nothing for you to do.
 - **API keys / Magento:** if they use the Magento module, the owner creates keys under **Settings → API & Integrations**.
 - **Webhook:** if they want payment notifications to their own system, they add a URL in **Settings → Business Profile**.
 
@@ -235,6 +266,7 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 |---|---|
 | Merchant says the welcome link doesn't work | It expires after 7 days and works once. Use **Resend welcome email** |
 | Merchant can't sign in at all | Check **Account active** in admin. If they've forgotten the password, they use **Forgot password** on the sign-in page |
+| Merchant has lost their phone or their code is refused | See *If someone can't get their code*. A refused code is often an old or staging entry in the app, or a phone clock that isn't set to automatic |
 | Merchant didn't get redirected to onboarding | That only happens at the first sign-in. They can open it any time from the banner on their dashboard |
 | Merchant is stuck on step 5 (fees) | Only happens when platform billing is on. They must tick the box and press **Agree & add card**, then finish on Telr's page. If the card fails, they can try again or a different card |
 | Merchant wants to change something after submitting | Click **Send back for changes** with a short note. That reopens editing |
@@ -251,7 +283,7 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 - [ ] (API / website merchants) Staging account created, test payment made, webhook and return page tested
 - [ ] Trade licence copy and owner email received
 - [ ] Merchant created in admin with welcome email ticked and Account active ticked
-- [ ] Merchant has set their password and submitted onboarding
+- [ ] Merchant has set their password, set up two-factor sign-in and submitted onboarding
 - [ ] Details reviewed (name, IBAN, contact)
 - [ ] Lean destination created and its ID saved on the merchant
 - [ ] Fee percentage correct
