@@ -202,7 +202,20 @@ class InvoiceController extends Controller
             abort(404, 'Invoice not found');
         }
 
-        return view('merchant.invoices.edit', compact('invoice'));
+        // Reached from a product's payer list: Back and Save return there.
+        $fromProduct = $this->productFromRequest($request, $merchantId);
+
+        return view('merchant.invoices.edit', compact('invoice', 'fromProduct'));
+    }
+
+    /** The product a payer's edit page was opened from, if it is this merchant's. */
+    private function productFromRequest(Request $request, int $merchantId): ?\App\Models\Product
+    {
+        $id = $request->input('product');
+
+        return is_numeric($id)
+            ? \App\Models\Product::where('id', $id)->where('merchant_id', $merchantId)->first()
+            : null;
     }
 
     public function update(Request $request, int $id): RedirectResponse
@@ -270,7 +283,24 @@ class InvoiceController extends Controller
             unset($updateData['max_payments']);
         }
 
+        // A payment link with several lines (a family with one line per child)
+        // keeps its total as the sum of its lines, so the total isn't edited here.
+        if ($invoice->invoiceDetails()->count() > 1) {
+            unset($updateData['total_fee']);
+        }
+
         $this->invoiceService->update($invoice, $updateData);
+
+        // The one line shown to the payer carries the same amount as the total.
+        if (isset($updateData['total_fee']) && $invoice->invoiceDetails()->count() === 1) {
+            $invoice->invoiceDetails()->update(['fee' => $updateData['total_fee']]);
+        }
+
+        $fromProduct = $this->productFromRequest($request, $merchantId);
+        if ($fromProduct) {
+            return redirect()->route('merchant.products.show', $fromProduct->id)
+                ->with('success', 'Payer updated.');
+        }
 
         return redirect()->route('merchant.invoices.index')
             ->with('success', 'Invoice updated successfully');

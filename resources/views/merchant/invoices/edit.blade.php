@@ -5,7 +5,7 @@
 @section('page-subtitle', 'Update payment link details')
 
 @section('topbar-actions')
-    <a href="{{ route('merchant.invoices.show', $invoice->id) }}" class="btn-secondary">
+    <a href="{{ $fromProduct ? route('merchant.products.show', $fromProduct->id) : route('merchant.invoices.show', $invoice->id) }}" class="btn-secondary">
         <i class="fas fa-arrow-left"></i> Back
     </a>
 @endsection
@@ -48,6 +48,7 @@
         <form method="POST" action="{{ route('merchant.invoices.update', $invoice->id) }}">
             @csrf
             @method('PUT')
+            @if($fromProduct)<input type="hidden" name="product" value="{{ $fromProduct->id }}">@endif
 
             <div class="mb-6">
                 <label for="total_fee" class="form-label">Amount (AED)</label>
@@ -57,6 +58,16 @@
                         {{ number_format($invoice->total_fee, 2) }}
                     </div>
                     <p class="text-xs text-gray-400 mt-1">Amount cannot be changed after a payment has been made.</p>
+                @elseif($invoice->invoiceDetails->count() > 1)
+                    <div class="form-input" style="background: #f9fafb; color: #6b7280; cursor: not-allowed;">
+                        {{ number_format($invoice->total_fee, 2) }}
+                    </div>
+                    <p class="text-xs text-gray-400 mt-1">This covers several children, so the amount is the sum of their lines and can't be edited here.</p>
+                @elseif($invoice->invoiceDetails->count() > 1)
+                    <div class="form-input" style="background: #f9fafb; color: #6b7280; cursor: not-allowed;">
+                        {{ number_format($invoice->total_fee, 2) }}
+                    </div>
+                    <p class="text-xs text-gray-400 mt-1">This covers several children, so the amount is the sum of their lines and can't be edited here.</p>
                 @else
                     <input type="number" step="0.01" name="total_fee" id="total_fee"
                         value="{{ old('total_fee', $invoice->total_fee) }}" min="0.01"

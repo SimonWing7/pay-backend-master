@@ -150,6 +150,7 @@
     <p class="text-xs text-gray-400 mb-4">
         Upload a CSV with Parent Name, Student/Player Name, Parent Email and Parent Mobile.
         Add an optional <strong>Amount</strong> column if people pay different amounts; leave it blank (or leave the column out) and they pay the standard fee of AED {{ number_format($product->fee, 2) }}.
+        Add an optional <strong>Card Link</strong> column to give someone their own payment-gateway link (for example for a different amount); blank uses this product's card link. For a family, put it on any one of their rows.
         Each person is added to <strong>this product only</strong>, so other products and terms stay separate.
         Nothing is emailed until you click "Send payment links".
         <a href="{{ route('merchant.products.payers.template', $product->id) }}" style="color:#3d01bd;">Download a template</a>.
@@ -333,6 +334,13 @@
                             <i class="fas fa-paper-plane"></i> {{ in_array($invoice->link_email_status, ['sent', null], true) ? 'Resend' : 'Send' }}
                         </button>
                     </form>
+                    @endif
+                    @if($unpaid)
+                    <a href="{{ route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $product->id]) }}"
+                        class="text-gray-400 hover:text-amber-600 transition-colors text-xs font-medium mr-2"
+                        title="Change this person's amount, card payment link or due date">
+                        <i class="fas fa-pen"></i> Edit
+                    </a>
                     @endif
                     @if($unpaid)
                     <form method="POST" action="{{ route('merchant.products.payers.remove', [$product->id, $invoice->id]) }}" class="inline"

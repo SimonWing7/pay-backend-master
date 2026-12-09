@@ -554,7 +554,7 @@ class ProductPayersTest extends TestCase
 
         $template = $this->actingAs($this->merchant, 'merchants')->get(route('merchant.products.payers.template', $this->term1->id))->streamedContent();
         $header = str_getcsv(ltrim(strtok($template, "\n"), "\xEF\xBB\xBF"));
-        $this->assertSame(['Parent Name', 'Student/Player Name', 'Parent Email', 'Parent Mobile', 'Amount'], $header);
+        $this->assertSame(['Parent Name', 'Student/Player Name', 'Parent Email', 'Parent Mobile', 'Amount', 'Card Link'], $header);
     }
 
     // -- each payer's own amount ------------------------------------------
@@ -701,5 +701,108 @@ class ProductPayersTest extends TestCase
 
         $this->assertSame(InvoiceStatus::Draft, $batch->fresh()->status);     // parent can try again from the same link
         $this->assertSame(InvoiceStatus::Failed, $personal->fresh()->status);
+    }
+    // -- each payer's own card link, and editing a payer -------------------
+
+    private const CARD_HEADER = "Parent Name,Student/Player Name,Parent Email,Parent Mobile,Amount,Card Link\n";
+
+    public function test_a_card_link_column_gives_each_payer_their_own_gateway_link_and_blank_uses_the_products(): void
+    {
+        $this->term1->update(['fallback_payment_url' => 'https://pay.gateway.test/5000']);
+
+        $this->upload($this->term1, self::CARD_HEADER
+            . "Chris Daniels,Henry,chris@example.com,,4000,https://pay.gateway.test/4000\n"
+            . "Pat Jones,Sam,pat@example.com,,,\n")
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '1 with their own card link'));
+
+        $byParent = Invoice::with('consumer')->get()->keyBy(fn ($i) => $i->consumer->name);
+        $this->assertSame('https://pay.gateway.test/4000', $byParent['Chris Daniels']->cardFallbackUrl());
+        $this->assertNull($byParent['Pat Jones']->fallback_payment_url);
+        $this->assertSame('https://pay.gateway.test/5000', $byParent['Pat Jones']->cardFallbackUrl());
+    }
+
+    public function test_the_card_link_shows_as_pay_by_card_on_that_payers_page_only(): void
+    {
+        $this->upload($this->term1, self::CARD_HEADER . "Chris Daniels,Henry,chris@example.com,,4000,https://pay.gateway.test/4000\n");
+
+        $this->get(route('public.invoice.show', Invoice::first()->uuid))->assertOk()
+            ->assertSee('https://pay.gateway.test/4000', false);
+    }
+
+    public function test_a_family_gets_the_first_card_link_given_for_any_child(): void
+    {
+        $this->upload($this->term1, self::CARD_HEADER
+            . "Chris Daniels,Henry,chris@example.com,0501234567,,\n"
+            . "Chris Daniels,Poppy,chris@example.com,0501234567,,https://pay.gateway.test/family\n", true);
+
+        $this->assertSame(1, Invoice::count());
+        $this->assertSame('https://pay.gateway.test/family', Invoice::first()->fallback_payment_url);
+    }
+
+    public function test_a_bad_card_link_skips_that_row_with_a_reason(): void
+    {
+        $this->upload($this->term1, self::CARD_HEADER
+            . "Chris Daniels,Henry,chris@example.com,,,not a link\n"
+            . "Pat Jones,Sam,pat@example.com,,,javascript:alert(1)\n"
+            . "Good Parent,Kid,good@example.com,,,https://pay.gateway.test/ok\n")
+            ->assertSessionHas('payer_skipped', fn ($rows) => count($rows) === 2 && str_contains($rows[0]['reason'], 'card link'));
+
+        $this->assertSame(1, Invoice::count());
+    }
+
+    public function test_re_uploading_an_export_does_not_turn_the_edfundo_payment_link_into_a_card_link(): void
+    {
+        $this->upload($this->term1, "Parent Name,Student/Player Name,Parent Email,Parent Mobile,Payment link\n"
+            . "Chris Daniels,Henry,chris@example.com,,https://pay.edfundo.test/invoice/abc\n");
+
+        $this->assertNull(Invoice::first()->fallback_payment_url);
+    }
+
+    public function test_each_unpaid_payer_has_an_edit_button_that_returns_to_the_product(): void
+    {
+        $invoice = $this->payer($this->term1, 'Chris Daniels', 'Henry', 'chris@example.com');
+
+        $this->actingAs($this->merchant, 'merchants')->get(route('merchant.products.show', $this->term1->id))
+            ->assertOk()->assertSee(route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $this->term1->id]), false);
+
+        $this->actingAs($this->merchant, 'merchants')
+            ->get(route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $this->term1->id]))
+            ->assertOk()->assertSee(route('merchant.products.show', $this->term1->id), false);
+
+        $this->actingAs($this->merchant, 'merchants')
+            ->put(route('merchant.invoices.update', $invoice->id), [
+                'product' => $this->term1->id, 'total_fee' => '4000', 'fallback_payment_url' => 'https://pay.gateway.test/4000',
+            ])
+            ->assertRedirect(route('merchant.products.show', $this->term1->id));
+
+        $invoice = $invoice->fresh()->load('invoiceDetails');
+        $this->assertSame(4000.0, (float) $invoice->total_fee);
+        $this->assertSame(4000.0, (float) $invoice->invoiceDetails->first()->fee);   // the line the payer sees matches
+        $this->assertSame('https://pay.gateway.test/4000', $invoice->fallback_payment_url);
+    }
+
+    public function test_another_merchants_product_cannot_be_used_as_the_return_page(): void
+    {
+        $invoice = $this->payer($this->term1, 'Chris Daniels', 'Henry', 'chris@example.com');
+        $other = $this->makeProduct($this->makeMerchant('Other School', 'other@example.com'), 'Theirs', 10);
+
+        $this->actingAs($this->merchant, 'merchants')
+            ->put(route('merchant.invoices.update', $invoice->id), ['product' => $other->id, 'total_fee' => '900'])
+            ->assertRedirect(route('merchant.invoices.index'));
+    }
+
+    public function test_a_family_invoice_keeps_its_total_as_the_sum_of_its_lines(): void
+    {
+        $this->upload($this->term1, self::AMOUNT_HEADER
+            . "Chris Daniels,Henry,chris@example.com,0501234567,500\n"
+            . "Chris Daniels,Poppy,chris@example.com,0501234567,700\n", true);
+        $invoice = Invoice::first();
+
+        $this->actingAs($this->merchant, 'merchants')
+            ->put(route('merchant.invoices.update', $invoice->id), ['total_fee' => '1', 'fallback_payment_url' => 'https://pay.gateway.test/fam']);
+
+        $this->assertSame(1200.0, (float) $invoice->fresh()->total_fee);
+        $this->assertSame('https://pay.gateway.test/fam', $invoice->fresh()->fallback_payment_url);
     }
 }

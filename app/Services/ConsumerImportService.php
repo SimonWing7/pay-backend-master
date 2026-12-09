@@ -9,6 +9,14 @@ class ConsumerImportService extends Service
     /** Header names accepted for a row's own amount (lower-cased). */
     private const AMOUNT_COLUMNS = ['amount', 'amount (aed)', 'amount aed', 'amount due', 'fee', 'fee (aed)', 'term fee'];
 
+    /**
+     * Header names accepted for a row's own card payment link (lower-cased). A bare
+     * "payment link" is deliberately not one: that is the heading Edfundo's own
+     * payers export uses for the payer's Edfundo Pay link, and re-uploading an
+     * export must not turn it into a card link.
+     */
+    private const CARD_LINK_COLUMNS = ['card link', 'card payment link', 'card url', 'card payment url', 'gateway link', 'gateway url', 'payment gateway link'];
+
     /** Anything above this is almost certainly a typo (an extra zero, a phone number in the wrong column). */
     private const MAX_AMOUNT = 1000000;
 
@@ -27,13 +35,18 @@ class ConsumerImportService extends Service
      * row's own amount; blank means "use the product's fee". A value that isn't
      * a positive number skips the row rather than guessing.
      *
+     * An optional Card Link column (Card Link, Card Payment Link, Gateway Link, ...)
+     * gives that row's own payment-gateway link, offered as "Pay by card" to payers
+     * whose bank isn't supported; blank means "use the product's card link". A value
+     * that isn't an http(s) address skips the row rather than guessing.
+     *
      * `consumer_ids` lists every contact the file referred to (created or
      * updated), in file order, so the caller can act on exactly those people.
      * `amounts` maps contact id => that contact's own amount (only those rows
-     * that had one). `skipped_rows` says which rows were ignored and why (row 1
+     * that had one); `card_links` does the same for card links. `skipped_rows` says which rows were ignored and why (row 1
      * is the header).
      *
-     * @return array{rows: int, created: int, updated: int, skipped: int, consumer_ids: list<int>, amounts: array<int, float>, skipped_rows: list<array{row: int, reason: string}>}
+     * @return array{rows: int, created: int, updated: int, skipped: int, consumer_ids: list<int>, amounts: array<int, float>, card_links: array<int, string>, skipped_rows: list<array{row: int, reason: string}>}
      */
     public function import(string $csvContents, int $merchantId): array
     {
@@ -44,7 +57,7 @@ class ConsumerImportService extends Service
             throw new \InvalidArgumentException('That file has ' . count($rows) . ' rows — the limit is ' . number_format($max) . ' per upload. Please split it into smaller files.');
         }
 
-        $stats = ['rows' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'consumer_ids' => [], 'amounts' => [], 'skipped_rows' => []];
+        $stats = ['rows' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'consumer_ids' => [], 'amounts' => [], 'card_links' => [], 'skipped_rows' => []];
 
         foreach ($rows as $row) {
             $stats['rows']++;
@@ -59,10 +72,14 @@ class ConsumerImportService extends Service
             $rawAmount = trim((string) $this->firstValue($row, self::AMOUNT_COLUMNS));
             $amount = $rawAmount === '' ? null : $this->parseAmount($rawAmount);
 
+            $rawCardLink = trim((string) $this->firstValue($row, self::CARD_LINK_COLUMNS));
+            $cardLink = $rawCardLink === '' ? null : $this->parseCardLink($rawCardLink);
+
             $reason = match (true) {
                 !$name                                   => 'no parent name',
                 !$email && !$normalizedMobile            => 'no email or mobile number',
                 $rawAmount !== '' && $amount === null    => "amount \"{$rawAmount}\" is not a valid amount (use a number such as 14500 or 14,500.50)",
+                $rawCardLink !== '' && $cardLink === null => "card link \"{$rawCardLink}\" is not a valid web address (it must start with https://)",
                 default                                  => null,
             };
 
@@ -115,6 +132,10 @@ class ConsumerImportService extends Service
             if ($amount !== null) {
                 $stats['amounts'][$consumer->id] = $amount;
             }
+
+            if ($cardLink !== null) {
+                $stats['card_links'][$consumer->id] = $cardLink;
+            }
         }
 
         return $stats;
@@ -162,6 +183,16 @@ class ConsumerImportService extends Service
         $value = round((float) $clean, 2);
 
         return $value > 0 && $value <= self::MAX_AMOUNT ? $value : null;
+    }
+
+    /** A payment-gateway address: http(s) only, no longer than the column allows. */
+    private function parseCardLink(string $raw): ?string
+    {
+        return strlen($raw) <= 2048
+            && filter_var($raw, FILTER_VALIDATE_URL)
+            && preg_match('#^https?://#i', $raw)
+            ? $raw
+            : null;
     }
 
     private function firstValue(array $row, array $keys): ?string

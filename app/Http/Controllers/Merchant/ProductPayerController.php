@@ -157,10 +157,10 @@ class ProductPayerController extends Controller
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['Parent Name', 'Student/Player Name', 'Parent Email', 'Parent Mobile', 'Amount']);
-            fputcsv($out, ['Chris Daniels', 'Henry Daniels', 'chris@example.com', '+971501234567', '14500']);
-            fputcsv($out, ['Chris Daniels', 'Poppy Daniels', 'chris@example.com', '+971501234567', '13050']);
-            fputcsv($out, ['Sam Jones', 'Ella Jones', 'sam@example.com', '+971507654321', '']);
+            fputcsv($out, ['Parent Name', 'Student/Player Name', 'Parent Email', 'Parent Mobile', 'Amount', 'Card Link']);
+            fputcsv($out, ['Chris Daniels', 'Henry Daniels', 'chris@example.com', '+971501234567', '14500', 'https://pay.example.com/link-for-chris']);
+            fputcsv($out, ['Chris Daniels', 'Poppy Daniels', 'chris@example.com', '+971501234567', '13050', '']);
+            fputcsv($out, ['Sam Jones', 'Ella Jones', 'sam@example.com', '+971507654321', '', '']);
             fclose($out);
         }, 'payers_template.csv', ['Content-Type' => 'text/csv']);
     }
@@ -196,6 +196,9 @@ class ProductPayerController extends Controller
 
         if (($r['custom'] ?? 0) > 0) {
             $parts[] = "{$r['custom']} with their own amount from the file";
+        }
+        if (($r['own_card_link'] ?? 0) > 0) {
+            $parts[] = "{$r['own_card_link']} with their own card link from the file";
         }
         if ($r['already'] > 0) {
             $parts[] = "{$r['already']} already on this product";

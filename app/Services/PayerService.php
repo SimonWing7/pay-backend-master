@@ -28,14 +28,14 @@ class PayerService
      * create their invoices for this product, all in one transaction so a
      * failed upload leaves nothing half-done. Nothing is emailed.
      *
-     * @return array{contacts_created: int, contacts_updated: int, skipped: int, skipped_rows: list<array{row: int, reason: string}>, invoices: int, custom: int, children: int, already: int}
+     * @return array{contacts_created: int, contacts_updated: int, skipped: int, skipped_rows: list<array{row: int, reason: string}>, invoices: int, custom: int, own_card_link: int, children: int, already: int}
      * @throws \InvalidArgumentException when the file is too large
      */
     public function importCsv(Product $product, string $csv, bool $combine = true): array
     {
         return DB::transaction(function () use ($product, $csv, $combine) {
             $import = $this->consumerImport->import($csv, $product->merchant_id);
-            $added = $this->invoiceService->addPayersToProduct($product, $import['consumer_ids'], $combine, $import['amounts']);
+            $added = $this->invoiceService->addPayersToProduct($product, $import['consumer_ids'], $combine, $import['amounts'], $import['card_links']);
 
             return [
                 'contacts_created' => $import['created'],
@@ -44,6 +44,7 @@ class PayerService
                 'skipped_rows'     => $import['skipped_rows'],
                 'invoices'         => $added['invoices']->count(),
                 'custom'           => $added['custom'],
+                'own_card_link'    => $added['own_card_link'],
                 'children'         => $added['children'],
                 'already'          => $added['already'],
             ];

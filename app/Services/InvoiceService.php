@@ -195,12 +195,14 @@ class InvoiceService extends Service
      * "not sent" — emailing is a separate, deliberate step.
      *
      * @param list<int> $consumerIds in the order they should appear
-     * @return array{invoices: SupportCollection, children: int, already: int}
+     * @return array{invoices: SupportCollection, children: int, already: int, custom: int, own_card_link: int}
      */
     /**
      * @param array<int, float> $amounts contact id => that person's own amount; anyone missing pays the product's fee
+     * @param array<int, string> $cardLinks contact id => that person's own card payment link; anyone missing uses the product's.
+     *        A combined family gets the first link given for any of its children.
      */
-    public function addPayersToProduct(Product $product, array $consumerIds, bool $combine = true, array $amounts = []): array
+    public function addPayersToProduct(Product $product, array $consumerIds, bool $combine = true, array $amounts = [], array $cardLinks = []): array
     {
         $order = array_flip($consumerIds);
 
@@ -219,6 +221,7 @@ class InvoiceService extends Service
 
         $invoices = collect();
         $custom = 0;
+        $ownLink = 0;
 
         foreach ($groups as $members) {
             // The invoice (and its email) goes to a family member we can
@@ -238,6 +241,7 @@ class InvoiceService extends Service
                 // instead of auto-expiring after invoices.expiry_hours.
                 'link_type' => 'batch',
                 'link_email_status' => 'not_sent',
+                'fallback_payment_url' => $members->map(fn (Consumer $c) => $cardLinks[$c->id] ?? null)->filter()->first(),
             ]);
 
             foreach ($members as $member) {
@@ -251,6 +255,7 @@ class InvoiceService extends Service
             }
 
             $custom += $members->filter(fn (Consumer $c) => isset($amounts[$c->id]))->count();
+            $ownLink += $members->contains(fn (Consumer $c) => isset($cardLinks[$c->id])) ? 1 : 0;
 
             $invoices->push($invoice->load(['consumer', 'merchant', 'invoiceDetails.product', 'invoiceDetails.consumer']));
         }
@@ -258,6 +263,7 @@ class InvoiceService extends Service
         return [
             'invoices' => $invoices,
             'custom'   => $custom,
+            'own_card_link' => $ownLink,
             'children' => $fresh->count(),
             'already'  => $consumers->count() - $fresh->count(),
         ];
