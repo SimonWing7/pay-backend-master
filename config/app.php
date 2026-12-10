@@ -67,6 +67,10 @@ return [
 
     'timezone' => 'UTC',
 
+    // Stored times stay in UTC (above); dashboards, CSV exports and date
+    // filters show and read them in this zone. See App\Support\DubaiTime.
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Asia/Dubai'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

@@ -42,7 +42,7 @@
                 <td>
                     <span class="text-sm text-gray-600">{{ $group->consumers->count() }} individual{{ $group->consumers->count() !== 1 ? 's' : '' }}</span>
                 </td>
-                <td class="text-sm text-gray-500">{{ $group->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-500">{{ $group->created_at->dubai()->format('d M Y') }}</td>
                 <td onclick="event.stopPropagation();">
                     <div class="flex items-center justify-end gap-3">
                         <a href="{{ route('merchant.groups.show', $group->id) }}" class="text-gray-400 hover:text-blue-600 transition-colors" title="View">

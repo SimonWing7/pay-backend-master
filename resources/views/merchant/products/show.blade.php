@@ -75,7 +75,7 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Created</p>
-                <p class="text-sm text-gray-600">{{ $product->created_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-600">{{ $product->created_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
         </div>
     </div>
@@ -405,7 +405,7 @@
         @csrf
         <div class="w-40">
             <label class="form-label">Date</label>
-            <input type="date" name="send_date" required min="{{ now()->format('Y-m-d') }}" class="form-input @error('send_date') border-red-400 @enderror">
+            <input type="date" name="send_date" required min="{{ now(config('app.display_timezone'))->format('Y-m-d') }}" class="form-input @error('send_date') border-red-400 @enderror">
             @error('send_date')
                 <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
             @enderror
@@ -459,7 +459,7 @@
                     @endif
                 </td>
                 <td class="font-semibold text-sm">AED {{ number_format($payment->invoice->total_fee ?? 0, 2) }}</td>
-                <td class="text-sm text-gray-500">{{ $payment->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-500">{{ $payment->created_at->dubai()->format('d M Y') }}</td>
             </tr>
             @endforeach
         </tbody>

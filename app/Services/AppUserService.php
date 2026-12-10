@@ -80,13 +80,8 @@ class AppUserService extends Service
             });
         }
 
-        if (isset($filters['date_from'])) {
-            $query->whereDate('created_at', '>=', $filters['date_from']);
-        }
-
-        if (isset($filters['date_to'])) {
-            $query->whereDate('created_at', '<=', $filters['date_to']);
-        }
+        // The dates picked are Dubai days; times are stored in UTC.
+        \App\Support\DubaiTime::whereBetweenDays($query, $filters['date_from'] ?? null, $filters['date_to'] ?? null);
 
         // Apply sorting
         $allowedSorts = ['name', 'email', 'created_at', 'updated_at', 'device_id'];
@@ -106,36 +101,12 @@ class AppUserService extends Service
 
     public function getInstallationStats(int $days = 30): array
     {
-        $startDate = now()->subDays($days);
-        
-        $installations = AppUser::selectRaw('DATE(created_at) as date, COUNT(*) as count')
-            ->where('created_at', '>=', $startDate)
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get();
-
-        // Create a complete date range
-        $dateRange = [];
-        $stats = [];
-        
-        for ($i = $days; $i >= 0; $i--) {
-            $date = now()->subDays($i)->format('Y-m-d');
-            $dateLabel = now()->subDays($i)->format('M d');
-            $dateRange[] = $dateLabel;
-            $stats[$date] = 0;
-        }
-
-        // Fill in actual data
-        foreach ($installations as $installation) {
-            $date = $installation->date;
-            if (isset($stats[$date])) {
-                $stats[$date] = $installation->count;
-            }
-        }
+        // One bar per Dubai day (times are stored in UTC).
+        $daily = \App\Support\DubaiTime::daily(AppUser::query(), $days);
 
         return [
-            'labels' => $dateRange,
-            'data' => array_values($stats),
+            'labels' => $daily['labels'],
+            'data' => $daily['data'],
             'total' => AppUser::count(),
         ];
     }

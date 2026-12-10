@@ -59,7 +59,7 @@
 
         <div class="mb-5">
             <label for="registered_at" class="form-label">Signup date</label>
-            <input type="date" name="registered_at" id="registered_at" value="{{ old('registered_at', now()->format('Y-m-d')) }}"
+            <input type="date" name="registered_at" id="registered_at" value="{{ old('registered_at', now(config('app.display_timezone'))->format('Y-m-d')) }}"
                 class="form-input @error('registered_at') border-red-400 @enderror">
             @error('registered_at')
                 <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -76,7 +76,7 @@
 
         <div id="subscribed_at_field" class="mb-5" style="display: {{ old('is_subscribed') ? 'block' : 'none' }};">
             <label for="subscribed_at" class="form-label">Subscription start date</label>
-            <input type="date" name="subscribed_at" id="subscribed_at" value="{{ old('subscribed_at', now()->format('Y-m-d')) }}"
+            <input type="date" name="subscribed_at" id="subscribed_at" value="{{ old('subscribed_at', now(config('app.display_timezone'))->format('Y-m-d')) }}"
                 class="form-input @error('subscribed_at') border-red-400 @enderror">
             @error('subscribed_at')
                 <p class="text-red-500 text-xs mt-1">{{ $message }}</p>

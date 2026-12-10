@@ -18,7 +18,7 @@
                 </div>
                 @if($login['person']->hasTwoFactorEnabled())
                     <div class="flex items-center gap-3">
-                        <span class="text-xs text-green-700">Set up {{ $login['person']->two_factor_confirmed_at->format('j M Y') }}</span>
+                        <span class="text-xs text-green-700">Set up {{ $login['person']->two_factor_confirmed_at->dubai()->format('j M Y') }}</span>
                         <form method="POST" action="{{ route('admin.merchants.two-factor.reset', $merchant->id) }}"
                               onsubmit="return confirm('Reset two-factor sign-in for this person? Only do this once you have confirmed their identity.')">
                             @csrf

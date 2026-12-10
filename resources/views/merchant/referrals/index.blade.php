@@ -90,7 +90,7 @@
                     {{ $referral->edfundo_user_email ?? 'Anonymous' }}
                 </td>
                 <td style="font-size:0.875rem;white-space:nowrap;">
-                    {{ $referral->registered_at?->format('d M Y') ?? '-' }}
+                    {{ $referral->registered_at?->dubai()->format('d M Y') ?? '-' }}
                 </td>
                 <td>
                     @if($referral->subscription_plan)
@@ -100,7 +100,7 @@
                     @endif
                 </td>
                 <td style="font-size:0.875rem;white-space:nowrap;">
-                    {{ $referral->subscribed_at?->format('d M Y') ?? '-' }}
+                    {{ $referral->subscribed_at?->dubai()->format('d M Y') ?? '-' }}
                 </td>
                 <td>
                     @if($referral->credited_at)

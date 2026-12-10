@@ -144,7 +144,7 @@
                         <span class="badge-warning">{{ $payment->status->label() }}</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $payment->created_at->format('d M Y, H:i') }}</td>
+                <td class="text-sm text-gray-500">{{ $payment->created_at->dubai()->format('d M Y, H:i') }}</td>
             </tr>
             @endforeach
         </tbody>
@@ -180,11 +180,11 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Joined</p>
-                <p class="text-sm text-gray-700">{{ $merchant->created_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-700">{{ $merchant->created_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Last Updated</p>
-                <p class="text-sm text-gray-700">{{ $merchant->updated_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-700">{{ $merchant->updated_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
         </div>
     </div>
@@ -373,7 +373,7 @@
                 <td class="text-sm text-gray-600">
                     {{ $key->last_used_at ? $key->last_used_at->diffForHumans() : 'Never' }}
                 </td>
-                <td class="text-sm text-gray-600">{{ $key->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-600">{{ $key->created_at->dubai()->format('d M Y') }}</td>
             </tr>
             @endforeach
         </tbody>

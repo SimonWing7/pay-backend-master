@@ -135,15 +135,15 @@
                     </div>
                 </td>
                 <td style="font-size:0.875rem;white-space:nowrap;">
-                    {{ $referral->registered_at?->format('d M Y') ?? '-' }}
+                    {{ $referral->registered_at?->dubai()->format('d M Y') ?? '-' }}
                     @if($referral->registered_at)
-                        <div style="font-size:0.7rem;color:#9ca3af;">{{ $referral->registered_at->format('H:i') }}</div>
+                        <div style="font-size:0.7rem;color:#9ca3af;">{{ $referral->registered_at->dubai()->format('H:i') }}</div>
                     @endif
                 </td>
                 <td style="font-size:0.875rem;white-space:nowrap;">
-                    {{ $referral->subscribed_at?->format('d M Y') ?? '-' }}
+                    {{ $referral->subscribed_at?->dubai()->format('d M Y') ?? '-' }}
                     @if($referral->subscribed_at)
-                        <div style="font-size:0.7rem;color:#9ca3af;">{{ $referral->subscribed_at->format('H:i') }}</div>
+                        <div style="font-size:0.7rem;color:#9ca3af;">{{ $referral->subscribed_at->dubai()->format('H:i') }}</div>
                     @endif
                 </td>
                 <td>
@@ -155,7 +155,7 @@
                 </td>
                 <td style="font-size:0.875rem;">
                     @if($referral->credited_at)
-                        <div style="white-space:nowrap;">{{ $referral->credited_at->format('d M Y') }}</div>
+                        <div style="white-space:nowrap;">{{ $referral->credited_at->dubai()->format('d M Y') }}</div>
                         <div style="font-size:0.7rem;color:#6b7280;">
                             {{ $referral->credit_currency }} {{ number_format($referral->credit_amount, 2) }}
                         </div>
@@ -170,7 +170,7 @@
                     @if($referral->commission_status === 'settled')
                         <span class="badge-success">Settled</span>
                         <div style="font-size:0.7rem;color:#6b7280;margin-top:3px;">
-                            {{ $referral->commission_settled_at?->format('d M Y') }}
+                            {{ $referral->commission_settled_at?->dubai()->format('d M Y') }}
                         </div>
                     @elseif($referral->commission_status === 'earned')
                         <span class="badge-warning">Earned</span>

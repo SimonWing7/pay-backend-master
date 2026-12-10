@@ -19,6 +19,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // $time->dubai(): the same moment in Dubai time, for showing to people.
+        // Stored times stay in UTC. Safe to call twice.
+        \Illuminate\Support\Carbon::macro('dubai', function () {
+            /** @var \Illuminate\Support\Carbon $this */
+            return $this->copy()->setTimezone(config('app.display_timezone', 'Asia/Dubai'));
+        });
     }
 }

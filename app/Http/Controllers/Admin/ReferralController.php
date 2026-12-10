@@ -92,7 +92,7 @@ class ReferralController extends Controller
             'merchant_uuid'      => $merchantUuid,
             'edfundo_user_id'    => $data['edfundo_user_id'],
             'edfundo_user_email' => $data['edfundo_user_email'],
-            'registered_at'      => $data['registered_at'] ?? now(),
+            'registered_at'      => (!empty($data['registered_at']) ? \Illuminate\Support\Carbon::parse($data['registered_at'], config('app.display_timezone'))->utc() : now()), // a picked date is a Dubai day
             'registered_payload' => [
                 'source'     => 'manual_entry',
                 'created_by' => auth('admin')->user()->name ?? 'Admin',
@@ -102,7 +102,7 @@ class ReferralController extends Controller
 
         if (!empty($data['is_subscribed'])) {
             $referral->subscription_plan = 'active';
-            $referral->subscribed_at = $data['subscribed_at'] ?? now();
+            $referral->subscribed_at = (!empty($data['subscribed_at']) ? \Illuminate\Support\Carbon::parse($data['subscribed_at'], config('app.display_timezone'))->utc() : now()); // a picked date is a Dubai day
             $referral->commission_status = 'earned';
         }
 
@@ -155,16 +155,16 @@ class ReferralController extends Controller
                     optional($r->merchant)->name ?? '—',
                     $r->edfundo_user_id,
                     $r->edfundo_user_email,
-                    $r->registered_at?->format('Y-m-d H:i:s'),
+                    $r->registered_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->subscription_plan,
-                    $r->subscribed_at?->format('Y-m-d H:i:s'),
+                    $r->subscribed_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->nymcard_transaction_ref,
                     $r->credit_amount,
                     $r->credit_currency,
-                    $r->credited_at?->format('Y-m-d H:i:s'),
+                    $r->credited_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->commission_status,
                     $r->commission_amount,
-                    $r->commission_settled_at?->format('Y-m-d H:i:s'),
+                    $r->commission_settled_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->commission_settled_by,
                 ]);
             }

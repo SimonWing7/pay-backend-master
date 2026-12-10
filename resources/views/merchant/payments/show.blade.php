@@ -21,7 +21,7 @@
         @if(!empty($payment->lean_metadata['latest_webhook']['payload']['bank_transaction_reference']))
             (bank reference <span class="font-mono text-xs">{{ $payment->lean_metadata['latest_webhook']['payload']['bank_transaction_reference'] }}</span>)
         @endif
-        around {{ $payment->created_at->format('d M Y') }}.
+        around {{ $payment->created_at->dubai()->format('d M Y') }}.
     </p>
     @if(auth('merchants')->user()->allow_payment_reconciliation)
     <div class="flex items-center gap-3">
@@ -71,7 +71,7 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Date</p>
-                <p class="text-sm text-gray-800">{{ $payment->created_at->format('d M Y, H:i:s') }}</p>
+                <p class="text-sm text-gray-800">{{ $payment->created_at->dubai()->format('d M Y, H:i:s') }}</p>
             </div>
         </div>
     </div>

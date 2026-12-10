@@ -72,15 +72,15 @@ class ReferralController extends Controller
             foreach ($referrals as $r) {
                 fputcsv($h, [
                     $r->edfundo_user_email ?? '—',
-                    $r->registered_at?->format('Y-m-d H:i:s'),
+                    $r->registered_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->subscription_plan ?? '—',
-                    $r->subscribed_at?->format('Y-m-d H:i:s'),
+                    $r->subscribed_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->credit_amount,
                     $r->credit_currency,
-                    $r->credited_at?->format('Y-m-d H:i:s'),
+                    $r->credited_at?->dubai()->format('Y-m-d H:i:s'),
                     $r->commission_status,
                     number_format($r->commission_amount, 2),
-                    $r->commission_settled_at?->format('Y-m-d H:i:s'),
+                    $r->commission_settled_at?->dubai()->format('Y-m-d H:i:s'),
                 ]);
             }
             fclose($h);

@@ -41,13 +41,8 @@ class PaymentService extends Service
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['date_from'])) {
-            $query->whereDate('created_at', '>=', $filters['date_from']);
-        }
-
-        if (!empty($filters['date_to'])) {
-            $query->whereDate('created_at', '<=', $filters['date_to']);
-        }
+        // The dates picked are Dubai days; times are stored in UTC.
+        \App\Support\DubaiTime::whereBetweenDays($query, $filters['date_from'] ?? null, $filters['date_to'] ?? null);
 
         // A particular payment link: its number (#12), its name/title or product
         // name, or the reference it was created with.
@@ -132,36 +127,12 @@ class PaymentService extends Service
 
     public function getPaymentStats(int $days = 30): array
     {
-        $startDate = now()->subDays($days);
-
-        $payments = AppUserPayment::selectRaw('DATE(created_at) as date, COUNT(*) as count')
-            ->where('created_at', '>=', $startDate)
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get();
-
-        // Create a complete date range
-        $dateRange = [];
-        $stats = [];
-
-        for ($i = $days; $i >= 0; $i--) {
-            $date = now()->subDays($i)->format('Y-m-d');
-            $dateLabel = now()->subDays($i)->format('M d');
-            $dateRange[] = $dateLabel;
-            $stats[$date] = 0;
-        }
-
-        // Fill in actual data
-        foreach ($payments as $payment) {
-            $date = $payment->date;
-            if (isset($stats[$date])) {
-                $stats[$date] = $payment->count;
-            }
-        }
+        // One bar per Dubai day (times are stored in UTC).
+        $daily = \App\Support\DubaiTime::daily(AppUserPayment::query(), $days);
 
         return [
-            'labels' => $dateRange,
-            'data' => array_values($stats),
+            'labels' => $daily['labels'],
+            'data' => $daily['data'],
             'total' => AppUserPayment::count(),
         ];
     }
@@ -229,8 +200,8 @@ class PaymentService extends Service
 
     public function getTotalAmountCurrentMonth(): float
     {
-        $startOfMonth = now()->startOfMonth();
-        $endOfMonth = now()->endOfMonth();
+        // The Dubai calendar month (times are stored in UTC).
+        [$startOfMonth, $endOfMonth] = \App\Support\DubaiTime::currentMonthUtc();
 
         $total = AppUserPayment::where('app_user_payments.status', \App\Enums\PaymentStatus::Complete->value)
             ->whereBetween('app_user_payments.created_at', [$startOfMonth, $endOfMonth])
@@ -294,38 +265,20 @@ class PaymentService extends Service
      */
     public function getAllStatusPaymentStatsForMerchant(int $merchantId, int $days = 30): array
     {
-        $startDate = now()->subDays($days);
-
-        $payments = AppUserPayment::selectRaw('DATE(app_user_payments.created_at) as date, COUNT(*) as count')
+        // One value per Dubai day (times are stored in UTC).
+        $daily = \App\Support\DubaiTime::daily(
+            AppUserPayment::query()
             ->join('invoices', 'app_user_payments.invoice_id', '=', 'invoices.id')
             ->where('invoices.merchant_id', $merchantId)
-            ->where('app_user_payments.created_at', '>=', $startDate)
             ->whereNull('app_user_payments.deleted_at')
-            ->whereNull('invoices.deleted_at')
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get();
-
-        $dateRange = [];
-        $stats = [];
-
-        for ($i = $days; $i >= 0; $i--) {
-            $date = now()->subDays($i)->format('Y-m-d');
-            $dateLabel = now()->subDays($i)->format('M d');
-            $dateRange[] = $dateLabel;
-            $stats[$date] = 0;
-        }
-
-        foreach ($payments as $payment) {
-            $date = $payment->date;
-            if (isset($stats[$date])) {
-                $stats[$date] = $payment->count;
-            }
-        }
+            ->whereNull('invoices.deleted_at'),
+            $days,
+            'app_user_payments.created_at'
+        );
 
         return [
-            'labels' => $dateRange,
-            'data' => array_values($stats),
+            'labels' => $daily['labels'],
+            'data' => $daily['data'],
             'total' => AppUserPayment::whereHas('invoice', function ($q) use ($merchantId) {
                 $q->where('merchant_id', $merchantId);
             })->whereNull('deleted_at')->count(),
@@ -360,41 +313,21 @@ class PaymentService extends Service
 
     public function getPaymentStatsForMerchant(int $merchantId, int $days = 30): array
     {
-        $startDate = now()->subDays($days);
-
-        $payments = AppUserPayment::selectRaw('DATE(app_user_payments.created_at) as date, COUNT(*) as count')
-            ->where('app_user_payments.created_at', '>=', $startDate)
+        // One value per Dubai day (times are stored in UTC).
+        $daily = \App\Support\DubaiTime::daily(
+            AppUserPayment::query()
             ->where('app_user_payments.status', \App\Enums\PaymentStatus::Complete->value)
             ->join('invoices', 'app_user_payments.invoice_id', '=', 'invoices.id')
             ->where('invoices.merchant_id', $merchantId)
             ->whereNull('app_user_payments.deleted_at')
-            ->whereNull('invoices.deleted_at')
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get();
-
-        // Create a complete date range
-        $dateRange = [];
-        $stats = [];
-
-        for ($i = $days; $i >= 0; $i--) {
-            $date = now()->subDays($i)->format('Y-m-d');
-            $dateLabel = now()->subDays($i)->format('M d');
-            $dateRange[] = $dateLabel;
-            $stats[$date] = 0;
-        }
-
-        // Fill in actual data
-        foreach ($payments as $payment) {
-            $date = $payment->date;
-            if (isset($stats[$date])) {
-                $stats[$date] = $payment->count;
-            }
-        }
+            ->whereNull('invoices.deleted_at'),
+            $days,
+            'app_user_payments.created_at'
+        );
 
         return [
-            'labels' => $dateRange,
-            'data' => array_values($stats),
+            'labels' => $daily['labels'],
+            'data' => $daily['data'],
             'total' => AppUserPayment::where('status', \App\Enums\PaymentStatus::Complete->value)
                 ->whereHas('invoice', function ($q) use ($merchantId) {
                     $q->where('merchant_id', $merchantId);
@@ -406,41 +339,21 @@ class PaymentService extends Service
 
     public function getIncomeStatsForMerchant(int $merchantId, int $days = 30): array
     {
-        $startDate = now()->subDays($days);
-
-        $income = AppUserPayment::selectRaw('DATE(app_user_payments.created_at) as date, SUM(invoices.total_fee) as total')
-            ->where('app_user_payments.created_at', '>=', $startDate)
+        // One value per Dubai day (times are stored in UTC).
+        $daily = \App\Support\DubaiTime::daily(
+            AppUserPayment::query()
             ->where('app_user_payments.status', \App\Enums\PaymentStatus::Complete->value)
             ->join('invoices', 'app_user_payments.invoice_id', '=', 'invoices.id')
             ->where('invoices.merchant_id', $merchantId)
             ->whereNull('app_user_payments.deleted_at')
-            ->whereNull('invoices.deleted_at')
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get();
-
-        // Create a complete date range
-        $dateRange = [];
-        $stats = [];
-
-        for ($i = $days; $i >= 0; $i--) {
-            $date = now()->subDays($i)->format('Y-m-d');
-            $dateLabel = now()->subDays($i)->format('M d');
-            $dateRange[] = $dateLabel;
-            $stats[$date] = 0;
-        }
-
-        // Fill in actual data
-        foreach ($income as $item) {
-            $date = $item->date;
-            if (isset($stats[$date])) {
-                $stats[$date] = (float) ($item->total ?? 0);
-            }
-        }
+            ->whereNull('invoices.deleted_at'),
+            $days,
+            'app_user_payments.created_at', 'invoices.total_fee'
+        );
 
         return [
-            'labels' => $dateRange,
-            'data' => array_values($stats),
+            'labels' => $daily['labels'],
+            'data' => $daily['data'],
         ];
     }
 
@@ -458,8 +371,8 @@ class PaymentService extends Service
 
     public function getTotalIncomeCurrentMonthForMerchant(int $merchantId): float
     {
-        $startOfMonth = now()->startOfMonth();
-        $endOfMonth = now()->endOfMonth();
+        // The Dubai calendar month (times are stored in UTC).
+        [$startOfMonth, $endOfMonth] = \App\Support\DubaiTime::currentMonthUtc();
 
         $total = AppUserPayment::where('app_user_payments.status', \App\Enums\PaymentStatus::Complete->value)
             ->whereBetween('app_user_payments.created_at', [$startOfMonth, $endOfMonth])

@@ -83,7 +83,7 @@
                         <span class="badge-warning" style="margin-left:4px;">{{ $merchant->onboarding_status === 'submitted' ? 'Review' : 'Onboarding' }}</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $merchant->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-500">{{ $merchant->created_at->dubai()->format('d M Y') }}</td>
                 <td onclick="event.stopPropagation();">
                     <div class="flex items-center justify-end gap-3">
                         <form method="POST" action="{{ route('admin.merchants.toggle-active', $merchant->id) }}" class="inline">

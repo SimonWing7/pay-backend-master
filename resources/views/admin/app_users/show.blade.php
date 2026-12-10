@@ -39,11 +39,11 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">First Seen</p>
-                <p class="text-sm text-gray-700">{{ $appUser->created_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-700">{{ $appUser->created_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Last Updated</p>
-                <p class="text-sm text-gray-700">{{ $appUser->updated_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-700">{{ $appUser->updated_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
         </div>
     </div>
@@ -128,7 +128,7 @@
                         <span class="badge-warning">{{ $payment->status->label() }}</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $payment->created_at->format('d M Y, H:i') }}</td>
+                <td class="text-sm text-gray-500">{{ $payment->created_at->dubai()->format('d M Y, H:i') }}</td>
                 <td class="text-right">
                     <a href="{{ route('admin.payments.show', $payment->id) }}" class="text-gray-400 hover:text-blue-600">
                         <i class="fas fa-eye text-sm"></i>

@@ -71,7 +71,7 @@
                         <span class="text-xs text-gray-400">—</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $consumer->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-500">{{ $consumer->created_at->dubai()->format('d M Y') }}</td>
                 <td onclick="event.stopPropagation();">
                     <div class="flex items-center justify-end gap-3">
                         <a href="{{ route('merchant.consumers.show', $consumer->id) }}" class="text-gray-400 hover:text-blue-600 transition-colors" title="View">

@@ -140,7 +140,7 @@ class ProductPayerController extends Controller
                             number_format($invoice->total_fee, 2, '.', ''),
                             $invoice->status->label(),
                             $invoice->link_email_status ?? 'sent',
-                            $invoice->link_emailed_at?->format('Y-m-d H:i'),
+                            $invoice->link_emailed_at?->dubai()->format('Y-m-d H:i'),
                             route('public.invoice.show', $invoice->uuid),
                         ]);
                     }

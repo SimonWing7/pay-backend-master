@@ -108,7 +108,7 @@
             @endif
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Created</p>
-                <p class="text-sm text-gray-600">{{ $invoice->created_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-600">{{ $invoice->created_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
         </div>
     </div>
@@ -192,7 +192,7 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-3">
-                    <span class="text-xs text-gray-400">{{ $payment->created_at->format('d M Y, H:i') }}</span>
+                    <span class="text-xs text-gray-400">{{ $payment->created_at->dubai()->format('d M Y, H:i') }}</span>
                     @if($payment->status->value === 10)
                         <span class="badge-success">{{ $payment->status->label() }}</span>
                     @elseif($payment->status->value === 20)

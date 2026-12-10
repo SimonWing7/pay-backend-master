@@ -68,7 +68,7 @@
                         <span class="badge-warning">{{ $invoice->status->label() }}</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $invoice->created_at->format('d M Y, H:i') }}</td>
+                <td class="text-sm text-gray-500">{{ $invoice->created_at->dubai()->format('d M Y, H:i') }}</td>
                 <td>
                     <div class="flex justify-end">
                         <a href="{{ route('public.invoice.show', $invoice->uuid) }}" target="_blank" class="text-gray-400 hover:text-blue-600 transition-colors" title="View public page">

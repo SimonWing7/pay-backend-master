@@ -46,7 +46,7 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium uppercase tracking-wide mb-1">Added</p>
-                <p class="text-sm text-gray-800">{{ $consumer->created_at->format('d M Y, H:i') }}</p>
+                <p class="text-sm text-gray-800">{{ $consumer->created_at->dubai()->format('d M Y, H:i') }}</p>
             </div>
         </div>
     </div>

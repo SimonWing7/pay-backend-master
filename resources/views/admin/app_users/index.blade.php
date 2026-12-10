@@ -49,7 +49,7 @@
                 <td>
                     <span class="badge-info">{{ $appUser->payments->count() }} payment{{ $appUser->payments->count() !== 1 ? 's' : '' }}</span>
                 </td>
-                <td class="text-sm text-gray-500">{{ $appUser->created_at->format('d M Y') }}</td>
+                <td class="text-sm text-gray-500">{{ $appUser->created_at->dubai()->format('d M Y') }}</td>
                 <td onclick="event.stopPropagation();">
                     <div class="flex justify-end">
                         <a href="{{ route('admin.app_users.show', $appUser->id) }}" class="text-gray-400 hover:text-blue-600 transition-colors" title="View">

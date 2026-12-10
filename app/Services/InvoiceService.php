@@ -41,13 +41,8 @@ class InvoiceService extends Service
             });
         }
 
-        if (isset($filters['date_from'])) {
-            $query->whereDate('created_at', '>=', $filters['date_from']);
-        }
-
-        if (isset($filters['date_to'])) {
-            $query->whereDate('created_at', '<=', $filters['date_to']);
-        }
+        // The dates picked are Dubai days; times are stored in UTC.
+        \App\Support\DubaiTime::whereBetweenDays($query, $filters['date_from'] ?? null, $filters['date_to'] ?? null);
 
         if (!empty($filters['search'])) {
             $search = $filters['search'];

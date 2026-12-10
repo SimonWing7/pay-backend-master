@@ -124,7 +124,7 @@
                         <span class="badge-warning">{{ $payment->status->label() }}</span>
                     @endif
                 </td>
-                <td class="text-sm text-gray-500">{{ $payment->created_at->format('d M Y, H:i') }}</td>
+                <td class="text-sm text-gray-500">{{ $payment->created_at->dubai()->format('d M Y, H:i') }}</td>
                 <td onclick="event.stopPropagation();">
                     <div class="flex justify-end">
                         <a href="{{ route('merchant.payments.show', $payment->id) }}" class="text-gray-400 hover:text-blue-600 transition-colors" title="View">

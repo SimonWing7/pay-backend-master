@@ -69,8 +69,8 @@ class PaymentCsvExporter
             $row = array_merge(
                 [
                     $payment->id,
-                    $payment->created_at->format('d/m/Y H:i'),
-                    $payment->flow_success_at?->format('d/m/Y H:i') ?? '',
+                    $payment->created_at->dubai()->format('d/m/Y H:i'),
+                    $payment->flow_success_at?->dubai()->format('d/m/Y H:i') ?? '',
                 ],
                 $includeMerchant ? [$invoice?->merchant?->name ?? ''] : [],
                 [

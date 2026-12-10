@@ -21,7 +21,7 @@
         @if(!empty($payment->lean_metadata['latest_webhook']['payload']['bank_transaction_reference']))
             (bank reference <span class="font-mono text-xs">{{ $payment->lean_metadata['latest_webhook']['payload']['bank_transaction_reference'] }}</span>)
         @endif
-        around {{ $payment->created_at->format('d M Y') }}, then choose:
+        around {{ $payment->created_at->dubai()->format('d M Y') }}, then choose:
     </p>
     <div class="flex items-center gap-3">
         <form method="POST" action="{{ route('admin.payments.confirm', $payment->id) }}"
@@ -67,7 +67,7 @@
             </div>
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Date</p>
-                <p class="text-sm text-gray-700">{{ $payment->created_at->format('d M Y, H:i:s') }}</p>
+                <p class="text-sm text-gray-700">{{ $payment->created_at->dubai()->format('d M Y, H:i:s') }}</p>
             </div>
             @if($payment->lean_payment_intent_id)
             <div>
@@ -193,11 +193,11 @@
             <tbody>
             @foreach($deliveries as $d)
                 <tr class="border-t border-gray-100">
-                    <td class="py-2 text-gray-700">{{ $d->created_at->format('d M Y, H:i:s') }}</td>
+                    <td class="py-2 text-gray-700">{{ $d->created_at->dubai()->format('d M Y, H:i:s') }}</td>
                     <td class="py-2 font-mono text-xs text-gray-700">{{ $d->event }}</td>
                     <td class="py-2 text-gray-700">
                         {{ ucfirst($d->status) }}@if($d->last_http_status) · HTTP {{ $d->last_http_status }}@endif
-                        @if($d->status === 'pending' && $d->next_attempt_at) · retry {{ $d->next_attempt_at->format('H:i') }}@endif
+                        @if($d->status === 'pending' && $d->next_attempt_at) · retry {{ $d->next_attempt_at->dubai()->format('H:i') }}@endif
                     </td>
                     <td class="py-2 text-gray-700">{{ $d->attempts }}</td>
                 </tr>

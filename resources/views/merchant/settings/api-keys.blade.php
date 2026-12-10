@@ -85,7 +85,7 @@
                         <td class="text-sm text-gray-500">
                             {{ $key->last_used_at ? $key->last_used_at->diffForHumans() : 'Never' }}
                         </td>
-                        <td class="text-sm text-gray-500">{{ $key->created_at->format('d M Y') }}</td>
+                        <td class="text-sm text-gray-500">{{ $key->created_at->dubai()->format('d M Y') }}</td>
                         <td class="text-right">
                             <form method="POST"
                                 action="{{ route('merchant.settings.api-keys.destroy', $key->id) }}"

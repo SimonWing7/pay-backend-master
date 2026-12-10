@@ -30,7 +30,7 @@
         </div>
         <div class="text-right">
             <p class="text-xs text-gray-400">Created</p>
-            <p class="text-sm text-gray-600">{{ $group->created_at->format('d M Y') }}</p>
+            <p class="text-sm text-gray-600">{{ $group->created_at->dubai()->format('d M Y') }}</p>
         </div>
     </div>
 </div>
