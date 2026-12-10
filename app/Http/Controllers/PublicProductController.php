@@ -31,7 +31,10 @@ class PublicProductController extends Controller
             abort(403, 'This product is not available. This merchant is not able to take payments right now.');
         }
 
-        $liveBanks = LeanBank::where('is_available', true)->orderBy('name')->get(['name']);
+        // Hidden unless switched on: see config/lean.php show_live_banks.
+        $liveBanks = config('lean.show_live_banks')
+            ? LeanBank::where('is_available', true)->orderBy('name')->get(['name'])
+            : collect();
 
         return view('public.product', compact('product', 'liveBanks'));
     }

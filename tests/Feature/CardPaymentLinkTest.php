@@ -196,4 +196,17 @@ class CardPaymentLinkTest extends TestCase
 
         $this->assertSame('https://pay.gateway.test/mine', $invoice->fresh()->fallback_payment_url);
     }
+    public function test_the_live_banks_list_is_hidden_unless_switched_on(): void
+    {
+        \App\Models\LeanBank::create(['identifier' => 'FAB_OF_UAE', 'name' => 'First Abu Dhabi Bank', 'is_available' => true]);
+        $invoice = $this->invoice();
+        $product = $this->product();
+
+        $this->get(route('public.invoice.show', $invoice->uuid))->assertOk()->assertDontSee('Live banks')->assertDontSee('First Abu Dhabi Bank');
+        $this->get(route('public.product', $product->uuid))->assertOk()->assertDontSee('Live banks');
+
+        config(['lean.show_live_banks' => true]);
+        $this->get(route('public.invoice.show', $invoice->uuid))->assertOk()->assertSee('Live banks')->assertSee('First Abu Dhabi Bank');
+        $this->get(route('public.product', $product->uuid))->assertOk()->assertSee('First Abu Dhabi Bank');
+    }
 }
