@@ -6,5 +6,14 @@
 </div>
 
 @include('merchant.onboarding._field', ['name' => 'trade_license_number', 'label' => 'Trade licence number', 'required' => true, 'placeholder' => 'e.g. 123456', 'hint' => 'Exactly as printed on your trade licence.'])
-@include('merchant.onboarding._field', ['name' => 'address', 'label' => 'Registered business address', 'required' => true, 'hint' => 'The address on your trade licence.', 'autocomplete' => 'street-address'])
-@include('merchant.onboarding._field', ['name' => 'city', 'label' => 'City', 'required' => true, 'placeholder' => 'e.g. Dubai'])
+{{-- A textarea, not an input: browsers' autofill has dropped the email address
+     into a one-line "address" box. street-address is the textarea autocomplete. --}}
+<div class="mb-5">
+    <label for="address" class="form-label">Registered business address <span style="color:#f87171;">*</span></label>
+    <textarea name="address" id="address" rows="2" maxlength="255" autocomplete="street-address"
+        class="form-input" style="{{ $errors->has('address') ? 'border-color:#f87171;' : '' }}"
+        placeholder="e.g. Office 12, Al Quoz Business Centre">{{ old('address', $answers['address'] ?? '') }}</textarea>
+    <p class="hint">The address on your trade licence (not an email address).</p>
+    @error('address')<p class="field-error">{{ $message }}</p>@enderror
+</div>
+@include('merchant.onboarding._field', ['name' => 'city', 'label' => 'City', 'required' => true, 'placeholder' => 'e.g. Dubai', 'autocomplete' => 'address-level2'])

@@ -377,6 +377,47 @@ class OnboardingTest extends TestCase
         $this->assertSame('DED-123456', $this->merchant->fresh()->onboarding->step('registration')['trade_license_number']);
     }
 
+    public function test_an_email_address_is_refused_as_the_registered_address(): void
+    {
+        $this->save('registration', $this->registration(['address' => 'accounts@arcadia.test']))
+            ->assertSessionHasErrors(['address' => 'That looks like an email address. Enter the registered address from your trade licence.']);
+        $this->save('registration', $this->registration(['city' => 'accounts@arcadia.test']))->assertSessionHasErrors('city');
+
+        // "Save & finish later" doesn't let it through either.
+        $this->save('registration', $this->registration(['address' => 'accounts@arcadia.test']), 'later')->assertSessionHasErrors('address');
+    }
+
+    public function test_a_draft_saved_with_an_email_as_the_address_cannot_be_submitted(): void
+    {
+        $this->completeEverything();
+        $onboarding = $this->merchant->fresh()->onboarding;
+        $data = $onboarding->data;
+        $data['registration']['address'] = 'accounts@arcadia.test';   // saved before the check existed
+        $onboarding->update(['data' => $data]);
+
+        $this->owner()->post(route('merchant.onboarding.submit'))->assertSessionHas('error');
+        $this->assertSame(['registration'], app(OnboardingService::class)->incompleteSteps($this->merchant->fresh()->onboarding));
+    }
+
+    public function test_the_address_box_is_a_textarea_that_autofill_treats_as_a_street_address(): void
+    {
+        $this->owner()->get(route('merchant.onboarding.show', 'registration'))->assertOk()
+            ->assertSee('<textarea name="address"', false)
+            ->assertSee('autocomplete="street-address"', false);
+    }
+
+    public function test_an_email_saved_as_the_address_is_not_prefilled_into_the_lean_destination(): void
+    {
+        $this->completeEverything();
+        $onboarding = $this->merchant->fresh()->onboarding;
+        $data = $onboarding->data;
+        $data['registration']['address'] = 'accounts@arcadia.test';
+        $onboarding->update(['data' => $data]);
+
+        $this->admin()->get(route('admin.lean-destinations.create', ['merchant' => $this->merchant->id]))
+            ->assertOk()->assertDontSee('accounts@arcadia.test');
+    }
+
     public function test_bank_step_collects_account_number_and_swift_and_tidies_them(): void
     {
         $this->save('bank', $this->bank(['account_number' => '1234 5678-9012', 'swift_code' => 'ebil aead']))

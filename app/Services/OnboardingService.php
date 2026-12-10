@@ -33,6 +33,13 @@ class OnboardingService
         'review'   => 'Review & submit',
     ];
 
+    /**
+     * Something shaped like an email address. Browser autofill has put the
+     * merchant's email into the registered-address box, and that address is
+     * sent to Lean with their bank account, so it is refused there.
+     */
+    public const EMAIL_LIKE = '/[^\s@]+@[^\s@]+\.[^\s@]+/';
+
     public function forMerchant(Merchant $merchant): MerchantOnboarding
     {
         // Always query rather than trust the cached relation: the authenticated
@@ -89,8 +96,8 @@ class OnboardingService
             ],
             'registration' => [
                 'trade_license_number' => ['required', 'string', 'max:100'],
-                'address' => ['required', 'string', 'max:255'],
-                'city' => ['required', 'string', 'max:255'],
+                'address' => ['required', 'string', 'max:255', 'not_regex:' . self::EMAIL_LIKE],
+                'city' => ['required', 'string', 'max:255', 'not_regex:' . self::EMAIL_LIKE],
             ],
             'bank' => [
                 'account_holder_name' => ['required', 'string', 'max:255'],
@@ -132,6 +139,8 @@ class OnboardingService
             'iban.regex' => 'Enter a UAE IBAN: "AE" followed by 21 digits (23 characters in total).',
             'account_number.regex' => 'The account number should be letters and numbers only, with no spaces or dashes.',
             'swift_code.regex' => 'A SWIFT code is 8 or 11 letters and numbers, for example EBILAEAD.',
+            'address.not_regex' => 'That looks like an email address. Enter the registered address from your trade licence.',
+            'city.not_regex' => 'That looks like an email address. Enter the city from your trade licence, e.g. Dubai.',
             'terms.accepted' => 'Please tick the box to confirm you agree to the fees and terms.',
             'logo.max' => 'The logo must be 2 MB or smaller.',
             'signatory_id.max' => 'Each document must be 5 MB or smaller.',
@@ -306,6 +315,13 @@ class OnboardingService
         if ($step === 'bank'
             && (!preg_match('/^AE\d{21}$/', (string) $answers['iban'])
                 || !preg_match('/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/', (string) $answers['swift_code']))) {
+            return false;
+        }
+
+        // A draft saved before this was checked can't be submitted with an
+        // email address where the registered address should be.
+        if ($step === 'registration'
+            && (preg_match(self::EMAIL_LIKE, (string) $answers['address']) || preg_match(self::EMAIL_LIKE, (string) $answers['city']))) {
             return false;
         }
 

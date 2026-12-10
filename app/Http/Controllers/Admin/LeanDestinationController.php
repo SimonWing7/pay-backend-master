@@ -44,7 +44,8 @@ class LeanDestinationController extends Controller
             'display_name' => $business['trading_name'] ?? null,
             // Lean only accepts letters, numbers and spaces in the legal name.
             'name' => isset($bank['account_holder_name']) ? trim(preg_replace('/[^A-Za-z0-9 ]/', '', $bank['account_holder_name'])) : null,
-            'address' => $registration['address'] ?? null,
+            // Never pre-fill an email address as the bank account's address.
+            'address' => preg_match(\App\Services\OnboardingService::EMAIL_LIKE, (string) ($registration['address'] ?? '')) ? null : ($registration['address'] ?? null),
             'city' => $registration['city'] ?? null,
             'account_number' => $bank['account_number'] ?? null,
             'swift_code' => $bank['swift_code'] ?? null,
