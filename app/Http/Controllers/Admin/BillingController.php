@@ -79,6 +79,47 @@ class BillingController extends Controller
         return redirect()->back()->with('success', "{$statement->number} marked as paid.");
     }
 
+    /**
+     * Issue statements for finished past months to a merchant billed by
+     * invoice, e.g. to catch up before monthly statements were switched on.
+     */
+    public function issuePast(Request $request, int $merchantId): RedirectResponse
+    {
+        $merchant = Merchant::findOrFail($merchantId);
+
+        if (!$merchant->billedByInvoice()) {
+            return redirect()->back()->with('error', 'Past statements can only be issued to merchants billed by invoice. A card merchant\'s statements are charged to their card, so issue those with the monthly run.');
+        }
+
+        $tz = $this->billing->timezone();
+        $lastFinished = now($tz)->startOfMonth()->subMonthNoOverflow()->format('Y-m');
+
+        $data = $request->validate([
+            'from_month' => ['required', 'date_format:Y-m'],
+            'to_month'   => ['required', 'date_format:Y-m', 'after_or_equal:from_month', 'before_or_equal:' . $lastFinished],
+            'email'      => 'nullable|boolean',
+        ], [
+            'to_month.before_or_equal' => 'Statements can only be issued for months that have finished.',
+        ]);
+
+        $result = $this->billing->issuePastStatements($merchant, $data['from_month'], $data['to_month'], $request->boolean('email'));
+        $created = collect($result['created']);
+
+        $parts = [];
+        $parts[] = $created->isEmpty()
+            ? 'No new statements'
+            : $created->count() . ' ' . \Illuminate\Support\Str::plural('statement', $created->count()) . ' issued, AED ' . number_format((float) $created->sum('fee_amount'), 2) . ' in total'
+                . ($request->boolean('email') ? ' and emailed' : ' (not emailed)');
+        if ($result['existing'] > 0) {
+            $parts[] = "{$result['existing']} already existed";
+        }
+        if ($result['empty'] > 0) {
+            $parts[] = "{$result['empty']} with nothing to bill";
+        }
+
+        return redirect()->route('admin.merchants.show', $merchant->id)->with('success', implode(', ', $parts) . '.');
+    }
+
     public function void(Request $request, int $id): RedirectResponse
     {
         $statement = BillingStatement::findOrFail($id);

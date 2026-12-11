@@ -74,6 +74,24 @@
                 @enderror
             </div>
 
+            <div class="mb-5">
+                <div class="mb-3">
+                    <p class="form-label">How they pay the fee</p>
+                    @php $method = old('billing_method', 'invoice'); @endphp
+                    <label class="flex items-start gap-2 mb-2 cursor-pointer">
+                        <input type="radio" name="billing_method" value="invoice" {{ $method === 'invoice' ? 'checked' : '' }} class="mt-1" style="accent-color:#3d01bd;">
+                        <span class="text-sm text-gray-700"><strong>Invoice (bank transfer)</strong>
+                            <span class="block text-xs text-gray-400">They get the monthly statement by email, you invoice them from Zoho, then mark the statement paid here. No card is asked for.</span></span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="radio" name="billing_method" value="card" {{ $method === 'card' ? 'checked' : '' }} class="mt-1" style="accent-color:#3d01bd;">
+                        <span class="text-sm text-gray-700"><strong>Card (automatic)</strong>
+                            <span class="block text-xs text-gray-400">They register a card during onboarding and it's charged on the 3rd of each month.</span></span>
+                    </label>
+                    @error('billing_method')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
             <div class="mb-5" id="password-field">
                 <label for="password" class="form-label">Password <span class="text-gray-400 font-normal">(only if not sending the welcome email)</span></label>
                 <input type="password" name="password" id="password"

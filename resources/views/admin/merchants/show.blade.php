@@ -300,12 +300,15 @@
                     <span class="badge-muted ml-1">Billing off</span>
                 @endif
             </p>
+            <p class="text-xs text-gray-500 mt-1">Pays by {{ $merchant->billedByInvoice() ? 'invoice (bank transfer)' : 'card (automatic)' }}</p>
         </div>
         <div>
             <p class="text-xs text-gray-400 font-medium mb-1">Billing emails go to</p>
             <p class="text-sm font-semibold text-gray-800 mb-3" style="word-break:break-all;">{{ $merchant->billingRecipient() }}</p>
+            @unless($merchant->billedByInvoice())
             <p class="text-xs text-gray-400 font-medium mb-1">Card on file</p>
             <p class="text-sm font-semibold {{ $billingCard ? 'text-gray-800' : 'text-red-600' }}">{{ $billingCard ? $billingCard->label() : 'No card registered' }}</p>
+            @endunless
         </div>
         <div>
             <p class="text-xs text-gray-400 font-medium mb-1">{{ $billingUpcoming['period_label'] }} so far</p>
@@ -313,6 +316,22 @@
                 <span class="text-xs font-normal text-gray-400">on AED {{ number_format($billingUpcoming['volume'], 2) }}</span></p>
         </div>
     </div>
+    @if($merchant->billedByInvoice())
+    @php $lastFinished = now(config('billing.timezone', 'Asia/Dubai'))->startOfMonth()->subMonthNoOverflow()->format('Y-m'); @endphp
+    <details class="mb-4 p-4 rounded-lg bg-gray-50 border border-gray-200" {{ $errors->has('from_month') || $errors->has('to_month') ? 'open' : '' }}>
+        <summary class="text-sm font-medium cursor-pointer" style="color:#3d01bd;">Issue statements for past months</summary>
+        <p class="text-xs text-gray-500 mt-2 mb-3">One statement per finished month with completed payments, at this merchant's current rate ({{ rtrim(rtrim(number_format($merchant->fee_percentage, 2), '0'), '.') }}%). Months that already have a statement are left alone. Use it to catch up, then raise the invoice in Zoho.</p>
+        <form method="POST" action="{{ route('admin.billing.past', $merchant->id) }}" class="flex flex-wrap items-end gap-3">
+            @csrf
+            <div><label class="form-label">From</label><input type="month" name="from_month" value="{{ old('from_month') }}" max="{{ $lastFinished }}" required class="form-input text-sm"></div>
+            <div><label class="form-label">To</label><input type="month" name="to_month" value="{{ old('to_month', $lastFinished) }}" max="{{ $lastFinished }}" required class="form-input text-sm"></div>
+            <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer mb-2"><input type="checkbox" name="email" value="1" style="accent-color:#3d01bd;"> Email them to the merchant</label>
+            <button type="submit" class="btn-primary py-2 text-sm mb-1"><i class="fas fa-file-invoice"></i> Issue statements</button>
+        </form>
+        @error('from_month')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+        @error('to_month')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+    </details>
+    @endif
     @if($billingStatements->count() > 0)
     <table class="data-table w-full">
         <thead><tr>

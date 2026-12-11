@@ -236,7 +236,7 @@ class OnboardingService
      */
     public function termsBoxNeeded(MerchantOnboarding $onboarding): bool
     {
-        if (!$this->cardRequired()) {
+        if (!$this->cardRequired($onboarding->merchant)) {
             return true;
         }
 
@@ -329,7 +329,7 @@ class OnboardingService
             if (!$this->agreementIsCurrent($onboarding)) {
                 return false;
             }
-            if ($this->cardRequired() && !$onboarding->merchant->activeBillingCard) {
+            if ($this->cardRequired($onboarding->merchant) && !$onboarding->merchant->activeBillingCard) {
                 return false;
             }
         }
@@ -346,10 +346,13 @@ class OnboardingService
         ));
     }
 
-    /** A card is only demanded once monthly fee billing is actually live. */
-    public function cardRequired(): bool
+    /**
+     * A card is only demanded once monthly fee billing is actually live, and
+     * never from a merchant Edfundo bills by invoice.
+     */
+    public function cardRequired(?Merchant $merchant = null): bool
     {
-        return (bool) config('billing.enabled');
+        return (bool) config('billing.enabled') && !($merchant?->billedByInvoice());
     }
 
     /** "Step 2 of 4" style progress for banners. */

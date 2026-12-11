@@ -151,6 +151,10 @@ class BillingService
         $dueLocal = $start->copy()->addMonthNoOverflow()->day((int) config('billing.charge_day', 3))->setTime(9, 0);
         $due = $dueLocal->copy()->setTimezone(config('app.timezone'));
 
+        // A merchant billed by invoice is never charged: Edfundo invoices them
+        // separately and marks the statement paid when the transfer arrives.
+        $byInvoice = $merchant->billedByInvoice();
+
         try {
             return BillingStatement::create([
                 'merchant_id'     => $merchant->id,
@@ -161,10 +165,10 @@ class BillingService
                 'fee_percentage'  => $percentage,
                 'fee_amount'      => $fee,
                 'currency'        => config('billing.currency', 'AED'),
-                'status'          => BillingStatement::STATUS_ISSUED,
+                'status'          => $byInvoice ? BillingStatement::STATUS_INVOICED : BillingStatement::STATUS_ISSUED,
                 'issued_at'       => now(),
-                'charge_due_at'   => $due,
-                'next_attempt_at' => $due,
+                'charge_due_at'   => $byInvoice ? null : $due,
+                'next_attempt_at' => $byInvoice ? null : $due,
             ]);
         } catch (UniqueConstraintViolationException) {
             // Another process created it between our check and insert.
@@ -188,6 +192,40 @@ class BillingService
 
             return false;
         }
+    }
+
+    /**
+     * Statements for completed past months, for a merchant billed by invoice:
+     * one per month from $fromMonth to $toMonth (YYYY-MM), skipping months with
+     * nothing to bill. Months that already have a statement are left as they are.
+     *
+     * @return array{created: list<BillingStatement>, existing: int, empty: int}
+     */
+    public function issuePastStatements(Merchant $merchant, string $fromMonth, string $toMonth, bool $email): array
+    {
+        $tz = $this->timezone();
+        $month = Carbon::createFromFormat('!Y-m', $fromMonth, $tz);
+        $last = Carbon::createFromFormat('!Y-m', $toMonth, $tz);
+        $out = ['created' => [], 'existing' => 0, 'empty' => 0];
+
+        while ($month->lte($last)) {
+            $statement = $this->generateStatement($merchant, $month);
+
+            if (!$statement) {
+                $out['empty']++;
+            } elseif (!$statement->wasRecentlyCreated) {
+                $out['existing']++;
+            } else {
+                $out['created'][] = $statement;
+                if ($email) {
+                    $this->sendStatementEmail($statement);
+                }
+            }
+
+            $month->addMonthNoOverflow();
+        }
+
+        return $out;
     }
 
     public function recipientFor(Merchant $merchant): string

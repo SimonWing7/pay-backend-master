@@ -2,7 +2,7 @@
 
 @section('title', 'Billing')
 @section('page-title', 'Billing')
-@section('page-subtitle', 'Your Edfundo Pay fees and the card they are charged to')
+@section('page-subtitle', $merchant->billedByInvoice() ? 'Your Edfundo Pay fees and statements' : 'Your Edfundo Pay fees and the card they are charged to')
 
 @section('content')
 
@@ -28,8 +28,10 @@
             </p>
             <div class="text-sm text-gray-600 space-y-1 p-3 rounded-lg bg-gray-50">
                 <p><i class="fas fa-file-invoice text-gray-300 w-5"></i> Statement emailed on <strong>{{ $upcoming['invoice_date']->format('j F Y') }}</strong></p>
-                <p><i class="fas fa-credit-card text-gray-300 w-5"></i>
-                    @if($card)
+                <p><i class="fas {{ $merchant->billedByInvoice() ? 'fa-building-columns' : 'fa-credit-card' }} text-gray-300 w-5"></i>
+                    @if($merchant->billedByInvoice())
+                        Then we send you an invoice to pay by bank transfer
+                    @elseif($card)
                         Card charged on <strong>{{ $upcoming['charge_date']->format('j F Y') }}</strong>
                     @else
                         <span class="text-red-600 font-medium">Add a card below so we can collect this on {{ $upcoming['charge_date']->format('j F Y') }}</span>
@@ -42,7 +44,13 @@
         @endif
     </div>
 
-    {{-- Card on file --}}
+    {{-- Card on file (not for merchants Edfundo bills by invoice) --}}
+    @if($merchant->billedByInvoice())
+    <div class="card p-6">
+        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">How you pay</h3>
+        <p class="text-sm text-gray-600">By invoice. After each monthly statement we send you an invoice, and you pay it by bank transfer. No card is needed.</p>
+    </div>
+    @else
     <div class="card p-6">
         <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">Payment card</h3>
 
@@ -84,6 +92,7 @@
             @include('merchant.billing._card-form', ['card' => null, 'withTopBorder' => true])
         @endif
     </div>
+    @endif
 </div>
 
 {{-- Statements --}}
@@ -115,7 +124,7 @@
                         $badge = match($statement->status) {
                             'paid' => 'badge-success',
                             'failed', 'awaiting_card' => 'badge-danger',
-                            'needs_review' => 'badge-warning',
+                            'needs_review', 'invoiced' => 'badge-warning',
                             'void' => 'badge-muted',
                             default => 'badge-info',
                         };

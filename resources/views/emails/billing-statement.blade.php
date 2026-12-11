@@ -8,7 +8,7 @@
 <body style="margin:0;padding:0;background-color:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 @php
     $tz = config('billing.timezone', 'Asia/Dubai');
-    $chargeDate = $statement->charge_due_at->copy()->setTimezone($tz)->format('j F Y');
+    $chargeDate = $statement->charge_due_at?->copy()->setTimezone($tz)->format('j F Y');
     $statementUrl = route('merchant.billing.statement', $statement->number);
     $billingUrl = route('merchant.billing.index');
 @endphp
@@ -39,7 +39,10 @@
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
       <tr><td style="background:#f9fafb;border-radius:8px;padding:16px;font-size:14px;color:#374151;line-height:1.6;">
-        @if($card)
+        @if($statement->isInvoiced())
+          We'll send you an invoice for <strong>AED {{ number_format($statement->fee_amount, 2) }}</strong> separately, with how to pay it.
+          If something looks wrong, reply to this email.
+        @elseif($card)
           On <strong>{{ $chargeDate }}</strong> we'll charge <strong>AED {{ number_format($statement->fee_amount, 2) }}</strong>
           to your {{ $card->label() }}. Nothing for you to do. If something looks wrong, reply to this email before then.
         @else
@@ -53,7 +56,7 @@
       <tr><td align="center">
         <a href="{{ $statementUrl }}" style="display:inline-block;background:#3d01bd;color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;padding:14px 32px;border-radius:6px;">View statement</a>
       </td></tr>
-      @unless($card)
+      @unless($card || $statement->isInvoiced())
       <tr><td align="center" style="padding-top:14px;">
         <a href="{{ $billingUrl }}" style="font-size:14px;color:#3d01bd;text-decoration:none;">Add a card &rarr;</a>
       </td></tr>

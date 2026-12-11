@@ -2,7 +2,7 @@
 
 @section('title', 'Billing')
 @section('page-title', 'Billing')
-@section('page-subtitle', 'Monthly Edfundo fee statements and card charges')
+@section('page-subtitle', 'Monthly Edfundo fee statements, card charges and invoiced fees')
 
 @section('content')
 
@@ -20,7 +20,7 @@
     <form method="GET" action="{{ route('admin.billing.index') }}" class="flex flex-wrap items-center gap-3">
         <select name="status" class="form-input text-sm py-2 w-48">
             <option value="">All statuses</option>
-            @foreach(['issued' => 'Scheduled', 'charging' => 'Processing', 'paid' => 'Paid', 'failed' => 'Payment failed', 'awaiting_card' => 'Card needed', 'needs_review' => 'Under review', 'void' => 'Void'] as $value => $label)
+            @foreach(['issued' => 'Scheduled', 'charging' => 'Processing', 'paid' => 'Paid', 'failed' => 'Payment failed', 'awaiting_card' => 'Card needed', 'needs_review' => 'Under review', 'invoiced' => 'Awaiting payment (invoice)', 'void' => 'Void'] as $value => $label)
                 <option value="{{ $value }}" {{ request('status') === $value ? 'selected' : '' }}>{{ $label }}</option>
             @endforeach
         </select>
@@ -53,7 +53,7 @@
                 $badge = match($statement->status) {
                     'paid' => 'badge-success',
                     'failed', 'awaiting_card' => 'badge-danger',
-                    'needs_review' => 'badge-warning',
+                    'needs_review', 'invoiced' => 'badge-warning',
                     'void' => 'badge-muted',
                     default => 'badge-info',
                 };
@@ -109,10 +109,10 @@
                         @endif
                         @if($canMarkPaid)
                         <details>
-                            <summary class="cursor-pointer text-xs" style="color:#3d01bd;">Mark paid (outside card)</summary>
+                            <summary class="cursor-pointer text-xs" style="color:#3d01bd;">{{ $statement->status === 'invoiced' ? 'Mark paid' : 'Mark paid (outside card)' }}</summary>
                             <form method="POST" action="{{ route('admin.billing.paid', $statement->id) }}" class="mt-1 flex gap-1">
                                 @csrf
-                                <input type="text" name="note" required placeholder="e.g. bank transfer ref" class="form-input text-xs py-1">
+                                <input type="text" name="note" required placeholder="{{ $statement->status === 'invoiced' ? 'e.g. Zoho invoice no. / transfer ref' : 'e.g. bank transfer ref' }}" class="form-input text-xs py-1">
                                 <button type="submit" class="btn-secondary py-1 text-xs">Save</button>
                             </form>
                         </details>

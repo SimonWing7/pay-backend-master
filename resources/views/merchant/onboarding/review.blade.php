@@ -27,7 +27,7 @@
     </div>
     @if(in_array($key, $missing, true))
         <p class="text-xs" style="color:#b45309;"><i class="fas fa-exclamation-triangle"></i>
-            @if($key === 'fees' && $svc->cardRequired() && !$onboarding->merchant->activeBillingCard)
+            @if($key === 'fees' && $svc->cardRequired($onboarding->merchant) && !$onboarding->merchant->activeBillingCard)
                 Your card hasn't been added yet. Add it to agree to the fees.
             @else
                 Some required details are missing here.

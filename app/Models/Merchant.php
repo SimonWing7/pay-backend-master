@@ -41,6 +41,7 @@ class Merchant extends Authenticatable
         'show_reward_offer',
         'fee_percentage',
         'billing_enabled',
+        'billing_method',
         'website',
         'webhook_url',
         'webhook_secret',
@@ -159,6 +160,15 @@ class Merchant extends Authenticatable
     }
 
     /** The card Edfundo currently charges this merchant's monthly fees to. */
+    public const BILLING_CARD = 'card';
+    public const BILLING_INVOICE = 'invoice';
+
+    /** Edfundo invoices this merchant (they pay by bank transfer) instead of charging a card. */
+    public function billedByInvoice(): bool
+    {
+        return $this->billing_method === self::BILLING_INVOICE;
+    }
+
     public function activeBillingCard()
     {
         return $this->hasOne(MerchantBillingCard::class)

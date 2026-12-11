@@ -1,5 +1,5 @@
 @php
-    $billingLive = app(\App\Services\OnboardingService::class)->cardRequired();
+    $billingLive = app(\App\Services\OnboardingService::class)->cardRequired($onboarding->merchant);
 @endphp
 <h1 class="text-2xl font-extrabold mb-2" style="color:#000026;">Welcome, {{ $onboarding->merchant->merchant_trading_name ?: $onboarding->merchant->name }}</h1>
 <p class="text-sm mb-6" style="color:#6b7280;line-height:1.6;">Let's get your account ready to collect payments. It's {{ count(\App\Services\OnboardingService::FORM_STEPS) }} short steps, one at a time. <strong>Don't have everything to hand? No problem.</strong> Press <strong>Save &amp; finish later</strong> at any point and you'll pick up exactly where you left off.</p>

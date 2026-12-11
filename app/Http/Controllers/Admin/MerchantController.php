@@ -50,6 +50,7 @@ class MerchantController extends Controller
             'email'                   => 'required|email|unique:merchants,email|unique:merchant_users,email',
             'password'                => 'nullable|string|min:8|required_without:send_welcome',
             'fee_percentage'          => 'nullable|numeric|min:0|max:100',
+            'billing_method'          => 'nullable|in:card,invoice',
             'is_active'               => 'sometimes|boolean',
             'iban'                    => 'nullable|string|max:34',
             'bank_name'               => 'nullable|string|max:255',
@@ -126,6 +127,9 @@ class MerchantController extends Controller
             $data['password'] = \Illuminate\Support\Str::random(40);
         }
         unset($data['send_welcome']);
+
+        // Most merchants pay Edfundo's fee by invoice; card is chosen explicitly.
+        $data['billing_method'] = $data['billing_method'] ?? Merchant::BILLING_INVOICE;
 
         $data['onboarding_status'] = $request->boolean('skip_onboarding')
             ? Merchant::ONBOARDING_APPROVED
@@ -223,6 +227,7 @@ class MerchantController extends Controller
             'notification_email'      => 'nullable|email|max:255',
             'billing_email'           => 'nullable|email|max:255',
             'fee_percentage'          => 'sometimes|numeric|min:0|max:100',
+            'billing_method'          => 'sometimes|in:card,invoice',
             'website'                 => 'nullable|url|max:2048',
             'webhook_url'             => 'nullable|url|max:2048',
             'fallback_type'           => 'nullable|in:,payment_gateway,bank_transfer',

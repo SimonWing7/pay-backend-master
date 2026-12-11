@@ -1,7 +1,8 @@
 @php
     $merchant = $onboarding->merchant;
     $fee = app(\App\Services\OnboardingService::class)->currentFee($merchant);
-    $billingLive = app(\App\Services\OnboardingService::class)->cardRequired();
+    $billingLive = app(\App\Services\OnboardingService::class)->cardRequired($merchant);
+    $byInvoice = $merchant->billedByInvoice();
     $card = $merchant->activeBillingCard;
 @endphp
 <h1 class="text-xl font-extrabold mb-1" style="color:#000026;">Fees &amp; agreement</h1>
@@ -12,7 +13,11 @@
     <p class="text-sm mb-3" style="color:#4c1d95;">of each completed payment you collect through Edfundo Pay</p>
     <ul class="text-sm space-y-1" style="color:#374151;">
         <li><i class="fas fa-file-invoice" style="color:#a78bfa;width:18px;"></i> On the <strong>1st of each month</strong> we email you a statement for the previous month.</li>
+        @if($byInvoice)
+        <li><i class="fas fa-building-columns" style="color:#a78bfa;width:18px;"></i> We then send you an <strong>invoice</strong> for that amount to pay by bank transfer.</li>
+        @else
         <li><i class="fas fa-credit-card" style="color:#a78bfa;width:18px;"></i> On the <strong>3rd</strong> we charge the card you register below.</li>
+        @endif
         <li><i class="fas fa-ban" style="color:#a78bfa;width:18px;"></i> Failed or abandoned payments are never charged.</li>
     </ul>
 </div>
@@ -32,6 +37,6 @@
         @include('merchant.billing._card-form', ['card' => null, 'withTopBorder' => false, 'returnTo' => 'onboarding'])
     @endif
 </div>
-@else
+@elseif(!$byInvoice)
 <p class="text-xs mb-6" style="color:#9ca3af;"><i class="fas fa-info-circle"></i> We'll ask you to register a card before your first statement. There's nothing to add now.</p>
 @endif

@@ -90,6 +90,8 @@
             @else
                 We're checking the status of this payment with our provider.
             @endif
+        @elseif($statement->status === 'invoiced')
+            <strong>Awaiting payment.</strong> We send you an invoice for this amount separately, with how to pay it.
         @else
             Due to be charged to your registered card on <strong>{{ $statement->charge_due_at->copy()->setTimezone($tz)->format('j F Y') }}</strong>.
         @endif

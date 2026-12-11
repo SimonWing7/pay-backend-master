@@ -260,15 +260,30 @@
                         <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                     @enderror
                 </div>
+                <div class="mb-3">
+                    <p class="form-label">How they pay the fee</p>
+                    @php $method = old('billing_method', $merchant?->billing_method ?? 'invoice'); @endphp
+                    <label class="flex items-start gap-2 mb-2 cursor-pointer">
+                        <input type="radio" name="billing_method" value="invoice" {{ $method === 'invoice' ? 'checked' : '' }} class="mt-1" style="accent-color:#3d01bd;">
+                        <span class="text-sm text-gray-700"><strong>Invoice (bank transfer)</strong>
+                            <span class="block text-xs text-gray-400">They get the monthly statement by email, you invoice them from Zoho, then mark the statement paid here. No card is asked for.</span></span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="radio" name="billing_method" value="card" {{ $method === 'card' ? 'checked' : '' }} class="mt-1" style="accent-color:#3d01bd;">
+                        <span class="text-sm text-gray-700"><strong>Card (automatic)</strong>
+                            <span class="block text-xs text-gray-400">They register a card during onboarding and it's charged on the 3rd of each month.</span></span>
+                    </label>
+                    @error('billing_method')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+                </div>
                 <div class="flex items-center gap-3">
                     <input type="checkbox" name="billing_enabled" id="billing_enabled" value="1"
                         {{ old('billing_enabled', $merchant->billing_enabled) ? 'checked' : '' }}
                         class="h-4 w-4 rounded" style="accent-color: #3d01bd;">
                     <label for="billing_enabled" class="text-sm font-medium text-gray-700 cursor-pointer">
-                        Bill this merchant monthly (statement on the 1st, card charged on the 3rd)
+                        Bill this merchant monthly (statement on the 1st; card merchants are charged on the 3rd)
                     </label>
                 </div>
-                <p class="text-xs text-gray-400 mt-2 ml-7">Only turn this on once the merchant has agreed their rate and registered a card. Nothing is billed at all unless billing is also switched on for the whole platform.</p>
+                <p class="text-xs text-gray-400 mt-2 ml-7">Only turn this on once the merchant has agreed their rate (and, for card billing, registered a card). Nothing is issued at all unless billing is also switched on for the whole platform.</p>
             </div>
 
             <div class="mb-4 p-4 rounded-lg bg-gray-50 border border-gray-200">

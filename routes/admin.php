@@ -59,6 +59,7 @@ Route::middleware(['auth:admin', 'admin.require-2fa-invite'])->prefix('admin')->
         Route::post('/statements/{id}/retry', [App\Http\Controllers\Admin\BillingController::class, 'retry'])->name('retry');
         Route::post('/statements/{id}/paid', [App\Http\Controllers\Admin\BillingController::class, 'markPaid'])->name('paid');
         Route::post('/statements/{id}/void', [App\Http\Controllers\Admin\BillingController::class, 'void'])->name('void');
+        Route::post('/merchants/{merchantId}/past-statements', [App\Http\Controllers\Admin\BillingController::class, 'issuePast'])->name('past');
     });
 
     // Create a Lean payment destination directly from the dashboard —

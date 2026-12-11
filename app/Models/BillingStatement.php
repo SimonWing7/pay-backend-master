@@ -15,6 +15,9 @@ class BillingStatement extends Model
     public const STATUS_AWAITING_CARD = 'awaiting_card';
     public const STATUS_NEEDS_REVIEW = 'needs_review';
     public const STATUS_VOID = 'void';
+    // For a merchant billed by invoice: Edfundo invoices them separately (from
+    // its accounting system) and an admin marks the statement paid. Never charged.
+    public const STATUS_INVOICED = 'invoiced';
 
     protected $fillable = [
         'merchant_id',
@@ -83,8 +86,14 @@ class BillingStatement extends Model
             self::STATUS_AWAITING_CARD => 'Card needed',
             self::STATUS_NEEDS_REVIEW => 'Under review',
             self::STATUS_VOID => 'Void',
+            self::STATUS_INVOICED => 'Awaiting payment',
             default => ucfirst($this->status),
         };
+    }
+
+    public function isInvoiced(): bool
+    {
+        return $this->status === self::STATUS_INVOICED;
     }
 
     public function isOpen(): bool
