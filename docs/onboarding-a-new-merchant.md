@@ -6,7 +6,7 @@ For Edfundo staff. Takes about 10 minutes of your time, plus whatever the mercha
 
 0. *(Recommended for anyone integrating by API or website)* Set up a test account on **staging** first.
 1. Collect the trade licence and the owner's email (outside the system).
-2. Create the merchant in admin with the welcome email ticked.
+2. Create the merchant in admin with the welcome email ticked, and choose how they pay Edfundo's fee (usually **Invoice**).
 3. The merchant sets their password, sets up **two-factor sign-in** and completes five short steps.
 4. You review what they submitted, create their Lean payment destination, and approve.
 5. The merchant is live: they can send payment links and take payments.
@@ -51,7 +51,7 @@ There is no mock bank. Staging only checks that each value is in the right **for
 
 Nothing is paid out to this account on staging. Payments settle to Lean's sandbox destination.
 
-**Card for the monthly fee (step 5 of onboarding, only when platform billing is switched on)**
+**Card for the monthly fee (step 5 of onboarding, only for merchants set to Card billing, when platform billing is switched on)**
 
 The card is entered on Telr's page in **test mode**. Use one of Telr's test cards:
 
@@ -97,6 +97,7 @@ Do this signed in as the merchant (staging asks for **two-factor sign-in** too, 
 | Copy of the **trade licence** | Your own record. The merchant also types the licence number and address in onboarding |
 | **Email address for the owner's login** | This becomes their sign-in. Use a real mailbox they check. It can't already be used by another merchant or team member |
 | Business name as it should appear to payers | They can edit it themselves during onboarding |
+| **How they'll pay Edfundo's fee** | Usually by **invoice** (you invoice them from Zoho and they pay by bank transfer). Only by **card** if you've agreed they'll be charged automatically |
 
 Also ask them to have an **authenticator app** (Google Authenticator or Microsoft Authenticator) on their phone. They need it the first time they sign in.
 
@@ -113,9 +114,10 @@ Admin → **Merchants** → **New Merchant**.
 3. Leave **"Email the owner a welcome link"** ticked. They choose their own password, so you never share one.
 4. Make sure **"Account active"** is ticked. If it isn't, they can't sign in.
 5. Set the **Edfundo fee** to the rate you've agreed with the merchant (it starts at the standard 1.5%). **The merchant sees this exact rate on the Fees step and agrees to it**, so get it right now.
-6. On production, leave **"Skip onboarding"** unticked. (That box is only for internal or already-set-up accounts. It makes the merchant live immediately.)
-7. Anything else (support email, phone, website, bank details) is optional. If you fill it in, it appears pre-filled in the merchant's onboarding, which saves them typing.
-8. Click **Create Merchant**.
+6. Under **How they pay the fee**, leave **Invoice (bank transfer)** selected unless you've agreed card billing. Invoice merchants are never asked for a card. Choose **Card (automatic)** only if their card is to be charged each month (see *Billing* below).
+7. On production, leave **"Skip onboarding"** unticked. (That box is only for internal or already-set-up accounts. It makes the merchant live immediately.)
+8. Anything else (support email, phone, website, bank details) is optional. If you fill it in, it appears pre-filled in the merchant's onboarding, which saves them typing.
+9. Click **Create Merchant**.
 
 The owner now gets an email, "Welcome to Edfundo Pay: set your password to get started", with a button. **The link works once and lasts 7 days.**
 
@@ -137,13 +139,13 @@ Tell them to expect an email, and what will happen:
 | 2. Business registration | **Trade licence number**, registered business address, city |
 | 3. Where we pay you | Account holder name, bank name, **IBAN** (UAE IBAN, `AE` + 21 digits), **account number**, **SWIFT code** |
 | 4. Authorised contact | Name, role, mobile, email of the responsible person. Optional uploads: Emirates ID or passport, bank letter |
-| 5. Fees & agreement | Sees their fee percentage and how monthly billing works. Ticks one box to agree. *If monthly billing is switched on for the platform, they also add a card on Telr's secure page here.* |
+| 5. Fees & agreement | Sees their fee percentage and how monthly billing works. Ticks one box to agree. Invoice merchants are told they'll get a statement and then an invoice to pay by bank transfer. *Card merchants also add a card on Telr's secure page here, once platform billing is switched on.* |
 
 5. **Review & submit.** They check everything and press **Submit for review**.
 
 You'll get an email, "Onboarding submitted for review", if `ONBOARDING_NOTIFY_EMAIL` is set. The merchant sees a "Thanks, we have your details" page and **cannot edit** until you respond.
 
-Note: while billing is off for the platform, the card isn't asked for. This is normal until billing goes live.
+Note: a card is only asked for when the merchant is set to **Card** billing *and* billing is switched on for the platform. Invoice merchants never see the card step.
 
 ---
 
@@ -227,7 +229,8 @@ While you're in **Edit**, also check:
 | Setting | Guidance |
 |---|---|
 | **Fee percentage** | Should already be right from step 1. If you change it later, the merchant is asked to agree again, and the Onboarding card warns you if they agreed to a different rate. Use **Send back for changes** if they've already submitted |
-| **Bill this merchant monthly** | Leave **off** until billing is live for the platform *and* the merchant has registered a card |
+| **How they pay the fee** | Invoice (bank transfer) or Card (automatic). Change it here if you agree a different arrangement. Statements already issued keep the way they were issued |
+| **Bill this merchant monthly** | Tick it to send them a statement on the 1st of each month. For Card merchants, only tick it once they've registered a card. Nothing is issued until billing is switched on for the platform (see *Billing*) |
 | **Let this merchant reconcile their own bank-pending payments** | Optional. Gives them Confirm / Not-received buttons for payments stuck "pending with bank". If off, Edfundo reviews those |
 | **Show reward offer** | On by default. Controls the reward banner on their payment pages |
 
@@ -260,6 +263,29 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 
 ---
 
+## Billing: Edfundo's monthly fee
+
+Each merchant pays Edfundo a percentage of their completed payments. On the **1st of each month** Edfundo Pay emails them a **statement** for the previous month (Dubai time): completed payments, fee rate and total due. Failed, abandoned and still-pending payments are not counted, and nor are refunds, which aren't tracked in Edfundo Pay.
+
+What happens next depends on **How they pay the fee**:
+
+| | Invoice (bank transfer) | Card (automatic) |
+|---|---|---|
+| Statement email | Says an invoice for the amount follows separately | Says which card will be charged and when |
+| Status in Admin → **Billing** | **Awaiting payment** | **Scheduled**, then **Paid** when charged |
+| How it gets paid | You raise the invoice in **Zoho**. When they pay, open Admin → Billing → **Mark paid** and enter the Zoho invoice number or transfer reference | Their card is charged on the 3rd, with two retries if declined |
+| Card in onboarding | Never asked for | Asked for at the Fees step |
+
+**To start monthly statements for a merchant:** Edit → tick **Bill this merchant monthly**. Statements are only issued while billing is switched on for the whole platform (`BILLING_ENABLED=true` in the server's `.env`). Before switching it on for the first time, check Admin → Billing for any old **Scheduled** statements from testing and **Void** them, because the daily 09:00 card run would charge them.
+
+**Catching up on earlier months (invoice merchants only):** open the merchant → **Edfundo fee billing** card → **Issue statements for past months**, choose From and To, and tick **Email them to the merchant** if they should receive them. It creates one statement per finished month that had payments, at their current fee rate, and shows the total. Months that already have a statement are left alone. Don't use it for months you've already invoiced by hand, or the merchant is billed twice.
+
+**If a month includes test payments**, don't issue the statement from Edfundo Pay. Export the merchant's payments (Admin → **Payments**, filter by merchant and dates, **Export CSV**), remove the test payments, and send your own statement and Zoho invoice. Statements count every completed payment.
+
+**Statement shows a wrong amount:** **Void** it in Admin → Billing and send a corrected invoice from Zoho. A voided statement is never charged and the merchant no longer sees it.
+
+---
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -268,7 +294,8 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 | Merchant can't sign in at all | Check **Account active** in admin. If they've forgotten the password, they use **Forgot password** on the sign-in page |
 | Merchant has lost their phone or their code is refused | See *If someone can't get their code*. A refused code is often an old or staging entry in the app, or a phone clock that isn't set to automatic |
 | Merchant didn't get redirected to onboarding | That only happens at the first sign-in. They can open it any time from the banner on their dashboard |
-| Merchant is stuck on step 5 (fees) | Only happens when platform billing is on. They must tick the box and press **Agree & add card**, then finish on Telr's page. If the card fails, they can try again or a different card |
+| Merchant is stuck on step 5 (fees) | Only happens for **Card** merchants when platform billing is on. They must tick the box and press **Agree & add card**, then finish on Telr's page. If the card fails, they can try again or a different card. If they should be paying by invoice instead, change **How they pay the fee** to Invoice in Edit and the card step disappears |
+| Merchant asks why they got a statement but no invoice | The statement shows the amount. Your invoice comes separately from Zoho. Send it if you haven't yet |
 | Merchant wants to change something after submitting | Click **Send back for changes** with a short note. That reopens editing |
 | "That email address already has access" when creating | The email is already a merchant login or a team member's. Use a different address |
 | Merchant exists already and shouldn't go through onboarding | Create them with **Skip onboarding** ticked (existing live merchants were left untouched when this feature launched) |
@@ -286,6 +313,6 @@ Open the merchant → **Onboarding** card → **Approve** → confirm.
 - [ ] Merchant has set their password, set up two-factor sign-in and submitted onboarding
 - [ ] Details reviewed (name, IBAN, contact)
 - [ ] Lean destination created and its ID saved on the merchant
-- [ ] Fee percentage correct
+- [ ] Fee percentage and billing method (Invoice or Card) correct
 - [ ] Approved
 - [ ] Test payment confirmed
