@@ -729,6 +729,12 @@ class XeroService extends Service
                 // Same name but a different email address is a different person.
                 if (!$email || $theirs === '' || $theirs === $email) {
                     $id = $found['ContactID'];
+
+                    // Xero emails an invoice to the contact's address, so give a
+                    // contact that has none the one we know. Never change one it has.
+                    if ($email && $theirs === '') {
+                        $this->fillContactEmail($connection, $id, $email);
+                    }
                 }
             }
         }
@@ -744,6 +750,19 @@ class XeroService extends Service
     }
 
     /** First active contact whose field equals the value, or null. */
+    /** Best effort: a contact without an email still works for payments, so a failure here is only logged. */
+    private function fillContactEmail(XeroConnection $connection, string $contactId, string $email): void
+    {
+        try {
+            $this->request($connection, 'POST', '/Contacts/' . $contactId, [], ['Contacts' => [['ContactID' => $contactId, 'EmailAddress' => $email]]]);
+        } catch (XeroApiException $e) {
+            if ($e->kind === XeroApiException::AUTH) {
+                throw $e;
+            }
+            Log::warning('Xero: could not add the email to a contact', ['merchant_id' => $connection->merchant_id, 'error' => $e->getMessage()]);
+        }
+    }
+
     private function findContact(XeroConnection $connection, string $field, string $value): ?array
     {
         $value = str_replace(['"', '\\', "\r", "\n"], '', $value);

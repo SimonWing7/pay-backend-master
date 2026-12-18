@@ -41,6 +41,7 @@ class XeroTest extends TestCase
     private array $contactPuts = [];
     private array $transactionPuts = [];
     private array $invoicePuts = [];
+    private array $contactUpdates = [];
     private array $paymentPuts = [];
 
     /** Http::fake adds a handler every time, and all of them run: register ours once. */
@@ -121,6 +122,11 @@ class XeroTest extends TestCase
                 $this->contactPuts[] = $request->data();
 
                 return ($this->xero['contact_put'])($request->data());
+            }
+            if (preg_match('#^/api.xro/2.0/Contacts/([^/]+)$#', $path, $m) && $request->method() === 'POST') {
+                $this->contactUpdates[] = ['id' => $m[1], 'body' => $request->data()];
+
+                return Http::response(['Contacts' => [['ContactID' => $m[1]]]], 200);
             }
             if ($path === '/api.xro/2.0/BankTransactions' && $request->method() === 'PUT') {
                 $this->transactionPuts[] = ['body' => $request->data(), 'key' => $request->header('Idempotency-Key')[0] ?? null];
@@ -742,6 +748,30 @@ class XeroTest extends TestCase
 
         $this->asOwner()->get(route('merchant.integrations.xero'))
             ->assertOk()->assertSee('Create invoice in Xero')->assertSee('INV-001')->assertSee('Open the pay page');
+    }
+
+    public function test_a_matched_contact_with_no_email_gets_the_payers_email_so_xero_can_send_the_invoice(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero(['contacts_get' => fn (string $where) => str_contains($where, 'Name') ? [['ContactID' => 'old-1', 'Name' => 'Sara Parent']] : []]);
+
+        $this->createTestInvoice()->assertSessionHas('success');
+
+        $this->assertSame('old-1', $this->invoicePuts[0]['body']['Invoices'][0]['Contact']['ContactID']);
+        $this->assertCount(1, $this->contactUpdates);
+        $this->assertSame('old-1', $this->contactUpdates[0]['id']);
+        $this->assertSame('sara@example.test', $this->contactUpdates[0]['body']['Contacts'][0]['EmailAddress']);
+        $this->assertCount(0, $this->contactPuts, 'no duplicate contact');
+    }
+
+    public function test_a_contact_that_already_has_an_email_is_left_alone(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero(['contacts_get' => fn (string $where) => str_contains($where, 'Name') ? [['ContactID' => 'old-1', 'Name' => 'Sara Parent', 'EmailAddress' => 'sara@example.test']] : []]);
+
+        $this->createTestInvoice()->assertSessionHas('success');
+
+        $this->assertCount(0, $this->contactUpdates);
     }
 
     public function test_the_connection_knows_whether_xero_allowed_invoices(): void
