@@ -133,6 +133,18 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchan
         });
     });
 
+    // Xero: send confirmed payments to the merchant's books (owners only; off unless XERO_ENABLED)
+    Route::middleware('merchant.owner')->prefix('integrations/xero')->group(function () {
+        $c = App\Http\Controllers\Merchant\XeroController::class;
+        Route::get('/', [$c, 'show'])->name('integrations.xero');
+        Route::get('/connect', [$c, 'connect'])->name('integrations.xero.connect');
+        Route::get('/callback', [$c, 'callback'])->name('integrations.xero.callback');
+        Route::post('/organisation', [$c, 'organisation'])->name('integrations.xero.organisation');
+        Route::post('/settings', [$c, 'settings'])->name('integrations.xero.settings');
+        Route::post('/postings/{id}/retry', [$c, 'retry'])->whereNumber('id')->name('integrations.xero.retry');
+        Route::post('/disconnect', [$c, 'disconnect'])->name('integrations.xero.disconnect');
+    });
+
     // New-merchant onboarding journey (owners only)
     Route::middleware('merchant.owner')->prefix('onboarding')->name('onboarding.')->group(function () {
         Route::get('/', [App\Http\Controllers\Merchant\OnboardingController::class, 'index'])->name('index');

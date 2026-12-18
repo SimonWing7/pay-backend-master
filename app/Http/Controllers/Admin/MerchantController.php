@@ -185,10 +185,16 @@ class MerchantController extends Controller
         $billingUpcoming = app(\App\Services\BillingService::class)->upcomingFor($merchant);
         $billingStatements = $merchant->billingStatements()->orderByDesc('period_start')->limit(6)->get();
 
+        $xero = config('xero.enabled') ? \App\Models\XeroConnection::where('merchant_id', $id)->first() : null;
+        $xeroAttention = $xero
+            ? \App\Models\XeroPaymentPosting::where('merchant_id', $id)
+                ->whereIn('status', [\App\Models\XeroPaymentPosting::FAILED, \App\Models\XeroPaymentPosting::NEEDS_ATTENTION])->count()
+            : 0;
+
         return view('admin.merchants.show', compact(
             'merchant', 'apiKeys', 'recentPayments',
             'paymentStats', 'statusBreakdown', 'entityBreakdown', 'totalAmountAllTime', 'totalAmountCurrentMonth', 'totalEdfundoRevenue',
-            'billingCard', 'billingUpcoming', 'billingStatements'
+            'billingCard', 'billingUpcoming', 'billingStatements', 'xero', 'xeroAttention'
         ));
     }
 

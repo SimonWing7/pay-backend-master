@@ -65,6 +65,15 @@
                     <span class="badge-warning">{{ $payment->status->label() }}</span>
                 @endif
             </div>
+            @if($payment->xeroPosting)
+            <div>
+                <p class="text-xs text-gray-400 font-medium mb-1">Xero</p>
+                <p class="text-sm text-gray-800">{{ $payment->xeroPosting->statusLabel() }}@if($payment->xeroPosting->posted_at) <span class="text-xs text-gray-400">({{ $payment->xeroPosting->posted_at->dubai()->format('d M Y, H:i') }})</span>@endif</p>
+                @if($payment->xeroPosting->last_error && $payment->xeroPosting->status !== 'posted')
+                    <p class="text-xs text-amber-600 mt-1">{{ $payment->xeroPosting->last_error }}</p>
+                @endif
+            </div>
+            @endif
             <div>
                 <p class="text-xs text-gray-400 font-medium mb-1">Token</p>
                 <p class="text-xs font-mono text-gray-600 break-all">{{ $payment->token }}</p>

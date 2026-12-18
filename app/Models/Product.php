@@ -26,6 +26,7 @@ class Product extends Model
         'state',
         'custom_fields',
         'fallback_payment_url',
+        'xero_account_code',
     ];
 
     /**

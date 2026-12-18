@@ -123,6 +123,11 @@
                     @else
                         <span class="badge-warning">{{ $payment->status->label() }}</span>
                     @endif
+                    @if($payment->xeroPosting)
+                        <div class="text-xs mt-1 {{ $payment->xeroPosting->status === 'posted' ? 'text-gray-400' : 'text-amber-600' }}" title="{{ $payment->xeroPosting->last_error }}">
+                            <i class="fas fa-link"></i> Xero: {{ $payment->xeroPosting->statusLabel() }}
+                        </div>
+                    @endif
                 </td>
                 <td class="text-sm text-gray-500">{{ $payment->created_at->dubai()->format('d M Y, H:i') }}</td>
                 <td onclick="event.stopPropagation();">

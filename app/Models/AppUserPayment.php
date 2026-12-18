@@ -100,6 +100,12 @@ class AppUserPayment extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** Where this payment stands with the merchant's Xero, if they use it. */
+    public function xeroPosting()
+    {
+        return $this->hasOne(XeroPaymentPosting::class);
+    }
+
     /**
      * Determine if this is a web-based payment (no AppUser required).
      */

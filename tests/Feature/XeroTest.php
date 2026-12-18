@@ -1,0 +1,797 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentStatus;
+use App\Mail\XeroReconnectMail;
+use App\Models\AppUserPayment;
+use App\Models\Invoice;
+use App\Models\InvoiceDetail;
+use App\Models\Merchant;
+use App\Models\MerchantUser;
+use App\Models\Product;
+use App\Models\XeroConnection;
+use App\Models\XeroContact;
+use App\Models\XeroPaymentPosting;
+use App\Services\PaymentService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * Sending confirmed payments to a merchant's Xero as received money.
+ * Xero itself is faked: nothing here leaves the machine.
+ */
+class XeroTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Merchant $merchant;
+
+    /** What the fake Xero answers with; tests change entries before acting. */
+    private array $xero = [];
+
+    /** Bodies of the PUT /Contacts and PUT /BankTransactions calls received. */
+    private array $contactPuts = [];
+    private array $transactionPuts = [];
+
+    /** Http::fake adds a handler every time, and all of them run: register ours once. */
+    private bool $faked = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Mail::fake();
+        Cache::flush();
+        config([
+            'xero.enabled' => true,
+            'xero.client_id' => 'test-client',
+            'xero.client_secret' => 'test-secret',
+            'xero.redirect_uri' => 'https://pay.test/merchant/integrations/xero/callback',
+        ]);
+
+        $this->merchant = Merchant::create([
+            'name' => 'Twedex', 'email' => 'owner@twedex.test', 'password' => 'password123',
+            'is_active' => true, 'must_change_password' => false,
+        ]);
+
+        $this->fakeXero();
+    }
+
+    // -- helpers ------------------------------------------------------------
+
+    private function fakeXero(array $overrides = []): void
+    {
+        $this->xero = array_merge([
+            'token' => fn () => Http::response(['access_token' => 'new-access', 'refresh_token' => 'new-refresh', 'expires_in' => 1800, 'scope' => 'offline_access'], 200),
+            'connections' => [['id' => 'conn-1', 'tenantId' => 'tenant-1', 'tenantName' => 'Twedex Ltd', 'tenantType' => 'ORGANISATION']],
+            'currency' => 'AED',
+            'accounts' => [
+                ['AccountID' => 'bank-1', 'Code' => '090', 'Name' => 'Business Bank', 'Type' => 'BANK', 'Class' => 'ASSET', 'Status' => 'ACTIVE', 'CurrencyCode' => 'AED'],
+                ['AccountID' => 'bank-usd', 'Code' => '091', 'Name' => 'Dollar Bank', 'Type' => 'BANK', 'Class' => 'ASSET', 'Status' => 'ACTIVE', 'CurrencyCode' => 'USD'],
+                ['AccountID' => 'rev-1', 'Code' => '200', 'Name' => 'Trip income', 'Type' => 'REVENUE', 'Class' => 'REVENUE', 'Status' => 'ACTIVE'],
+                ['AccountID' => 'rev-2', 'Code' => '210', 'Name' => 'Uniform income', 'Type' => 'SALES', 'Class' => 'REVENUE', 'Status' => 'ACTIVE'],
+                ['AccountID' => 'exp-1', 'Code' => '400', 'Name' => 'Advertising', 'Type' => 'EXPENSE', 'Class' => 'EXPENSE', 'Status' => 'ACTIVE'],
+            ],
+            'contacts_get' => fn (string $where) => [],
+            'contact_put' => fn (array $body) => Http::response(['Contacts' => [['ContactID' => 'contact-' . count($this->contactPuts)]]], 200),
+            'transaction' => fn (array $body) => Http::response(['BankTransactions' => [['BankTransactionID' => 'tx-' . count($this->transactionPuts)]]], 200),
+        ], $overrides);
+
+        if ($this->faked) {
+            return;
+        }
+        $this->faked = true;
+
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            $path = parse_url($url, PHP_URL_PATH);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+            if (str_contains($url, '/connect/token')) {
+                return ($this->xero['token'])($request);
+            }
+            if ($path === '/connections' && $request->method() === 'GET') {
+                return Http::response($this->xero['connections'], 200);
+            }
+            if (str_starts_with($path, '/connections/') && $request->method() === 'DELETE') {
+                return Http::response('', 204);
+            }
+            if ($path === '/api.xro/2.0/Organisation') {
+                return Http::response(['Organisations' => [['Name' => 'Twedex Ltd', 'BaseCurrency' => $this->xero['currency']]]], 200);
+            }
+            if ($path === '/api.xro/2.0/Accounts') {
+                return Http::response(['Accounts' => $this->xero['accounts']], 200);
+            }
+            if ($path === '/api.xro/2.0/Contacts' && $request->method() === 'GET') {
+                return Http::response(['Contacts' => ($this->xero['contacts_get'])($query['where'] ?? '')], 200);
+            }
+            if ($path === '/api.xro/2.0/Contacts' && $request->method() === 'PUT') {
+                $this->contactPuts[] = $request->data();
+
+                return ($this->xero['contact_put'])($request->data());
+            }
+            if ($path === '/api.xro/2.0/BankTransactions' && $request->method() === 'PUT') {
+                $this->transactionPuts[] = ['body' => $request->data(), 'key' => $request->header('Idempotency-Key')[0] ?? null];
+
+                return ($this->xero['transaction'])($request->data());
+            }
+
+            return Http::response('unexpected ' . $request->method() . ' ' . $url, 500);
+        });
+    }
+
+    private function connect(array $overrides = []): XeroConnection
+    {
+        return XeroConnection::create(array_merge([
+            'merchant_id' => $this->merchant->id,
+            'status' => XeroConnection::STATUS_ACTIVE,
+            'xero_connection_id' => 'conn-1',
+            'tenant_id' => 'tenant-1',
+            'tenant_name' => 'Twedex Ltd',
+            'base_currency' => 'AED',
+            'access_token' => 'old-access',
+            'refresh_token' => 'old-refresh',
+            'access_token_expires_at' => now()->addMinutes(20),
+            'bank_account_id' => 'bank-1',
+            'bank_account_name' => 'Business Bank',
+            'default_account_code' => '200',
+            'default_account_name' => 'Trip income',
+            'connected_at' => now(),
+        ], $overrides));
+    }
+
+    /** A payment confirmed the way Lean's webhook confirms one. */
+    private function confirmedPayment(float $amount = 250, array $opts = []): AppUserPayment
+    {
+        $invoice = Invoice::create([
+            'merchant_id' => $this->merchant->id, 'total_fee' => $amount,
+            'status' => InvoiceStatus::Draft, 'link_type' => 'open',
+        ]);
+
+        foreach (($opts['details'] ?? [['title' => 'Year 7 Trip', 'fee' => $amount, 'product_id' => null]]) as $detail) {
+            InvoiceDetail::create(['invoice_id' => $invoice->id] + $detail);
+        }
+
+        $payment = AppUserPayment::create([
+            'invoice_id' => $invoice->id, 'payment_channel' => 'web', 'status' => PaymentStatus::Initiated,
+            'token' => uniqid('tok'), 'customer_name' => $opts['name'] ?? 'Sara Parent',
+            'customer_email' => $opts['email'] ?? 'sara@example.test', 'lean_payment_intent_id' => uniqid('intent'),
+        ]);
+
+        app(PaymentService::class)->confirmLeanPayment($payment, ['latest_iso_status' => 'ACCEPTED_BY_BANK'], false);
+
+        return $payment->fresh();
+    }
+
+    private function runPoster(): void
+    {
+        Artisan::call('xero:post-payments');
+    }
+
+    private function asOwner()
+    {
+        $this->flushSession();
+
+        return $this->actingAs($this->merchant, 'merchants');
+    }
+
+    // -- queueing -----------------------------------------------------------
+
+    public function test_a_confirmed_payment_is_queued_when_xero_is_connected(): void
+    {
+        $this->connect();
+
+        $payment = $this->confirmedPayment(250);
+
+        $posting = XeroPaymentPosting::where('app_user_payment_id', $payment->id)->first();
+        $this->assertNotNull($posting);
+        $this->assertSame('pending', $posting->status);
+        $this->assertEquals(250.0, (float) $posting->amount);
+        $this->assertSame(now()->dubai()->toDateString(), $posting->payment_date->toDateString());
+    }
+
+    public function test_nothing_is_queued_without_a_finished_setup_or_connection(): void
+    {
+        $this->confirmedPayment();                                    // not connected at all
+        $this->assertSame(0, XeroPaymentPosting::count());
+
+        $connection = $this->connect(['bank_account_id' => null]);    // no bank account chosen yet
+        $this->confirmedPayment();
+        $this->assertSame(0, XeroPaymentPosting::count());
+
+        $connection->update(['bank_account_id' => 'bank-1', 'base_currency' => 'GBP']);   // wrong currency
+        $this->confirmedPayment();
+        $this->assertSame(0, XeroPaymentPosting::count());
+
+        $connection->update(['base_currency' => 'AED', 'status' => XeroConnection::STATUS_DISCONNECTED]);
+        $this->confirmedPayment();
+        $this->assertSame(0, XeroPaymentPosting::count());
+    }
+
+    public function test_nothing_is_queued_when_the_feature_is_off(): void
+    {
+        $this->connect();
+        config(['xero.enabled' => false]);
+
+        $this->confirmedPayment();
+
+        $this->assertSame(0, XeroPaymentPosting::count());
+    }
+
+    public function test_a_payment_that_is_not_confirmed_is_not_queued(): void
+    {
+        $this->connect();
+        $invoice = Invoice::create(['merchant_id' => $this->merchant->id, 'total_fee' => 100, 'status' => InvoiceStatus::Draft, 'link_type' => 'open']);
+        AppUserPayment::create(['invoice_id' => $invoice->id, 'payment_channel' => 'web', 'status' => PaymentStatus::Initiated, 'token' => 't1']);
+
+        $this->runPoster();
+
+        $this->assertSame(0, XeroPaymentPosting::count());
+    }
+
+    public function test_a_payment_is_queued_only_once(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment();
+
+        app(PaymentService::class)->confirmLeanPayment($payment, ['latest_iso_status' => 'ACCEPTED_BY_BANK'], false);
+
+        $this->assertSame(1, XeroPaymentPosting::count());
+    }
+
+    // -- sending ------------------------------------------------------------
+
+    public function test_the_payment_is_recorded_in_xero_as_received_money(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment(250, ['name' => 'Sara Parent', 'email' => 'Sara@Example.test']);
+
+        $this->runPoster();
+
+        $this->assertCount(1, $this->transactionPuts);
+        $tx = $this->transactionPuts[0]['body']['BankTransactions'][0];
+        $this->assertSame('RECEIVE', $tx['Type']);
+        $this->assertSame('bank-1', $tx['BankAccount']['AccountID']);
+        $this->assertSame('Edfundo Pay #' . $payment->id, $tx['Reference']);
+        $this->assertSame('NoTax', $tx['LineAmountTypes']);
+        $this->assertSame('AUTHORISED', $tx['Status']);
+        $this->assertSame(now()->dubai()->toDateString(), $tx['Date']);
+        $this->assertCount(1, $tx['LineItems']);
+        $this->assertEquals(250.0, $tx['LineItems'][0]['UnitAmount']);
+        $this->assertSame('200', $tx['LineItems'][0]['AccountCode']);
+        $this->assertSame('Year 7 Trip - Sara Parent', $tx['LineItems'][0]['Description']);
+        $this->assertSame("edfundo-pay-{$payment->id}-0", $this->transactionPuts[0]['key']);
+
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('posted', $posting->status);
+        $this->assertSame('tx-1', $posting->xero_transaction_id);
+        $this->assertNotNull($posting->posted_at);
+        $this->assertNotNull(XeroConnection::first()->last_posted_at);
+    }
+
+    public function test_the_payer_becomes_a_contact_once_and_is_remembered(): void
+    {
+        $this->connect();
+        $this->confirmedPayment(100, ['email' => 'sara@example.test']);
+        $this->confirmedPayment(150, ['email' => 'SARA@example.test']);
+
+        $this->runPoster();
+
+        $this->assertCount(1, $this->contactPuts, 'the second payment reuses the contact');
+        $this->assertSame(['Name' => 'Sara Parent', 'EmailAddress' => 'sara@example.test'], $this->contactPuts[0]['Contacts'][0]);
+        $this->assertCount(2, $this->transactionPuts);
+        $this->assertSame(1, XeroContact::count());
+        $this->assertSame('contact-1', $this->transactionPuts[1]['body']['BankTransactions'][0]['Contact']['ContactID']);
+    }
+
+    public function test_an_existing_xero_contact_with_the_same_email_is_used(): void
+    {
+        $this->fakeXero(['contacts_get' => fn (string $where) => str_contains($where, 'EmailAddress')
+            ? [['ContactID' => 'existing-9', 'Name' => 'S. Parent', 'EmailAddress' => 'sara@example.test', 'ContactStatus' => 'ACTIVE']]
+            : []]);
+        $this->connect();
+        $this->confirmedPayment(100, ['email' => 'sara@example.test']);
+
+        $this->runPoster();
+
+        $this->assertCount(0, $this->contactPuts);
+        $this->assertSame('existing-9', $this->transactionPuts[0]['body']['BankTransactions'][0]['Contact']['ContactID']);
+    }
+
+    public function test_an_archived_contact_is_not_used(): void
+    {
+        $this->fakeXero(['contacts_get' => fn (string $where) => [['ContactID' => 'old-1', 'Name' => 'Sara Parent', 'EmailAddress' => 'sara@example.test', 'ContactStatus' => 'ARCHIVED']]]);
+        $this->connect();
+        $this->confirmedPayment();
+
+        $this->runPoster();
+
+        $this->assertCount(1, $this->contactPuts);
+        $this->assertNotSame('old-1', $this->transactionPuts[0]['body']['BankTransactions'][0]['Contact']['ContactID']);
+    }
+
+    public function test_a_different_person_with_the_same_name_gets_their_own_contact(): void
+    {
+        $this->fakeXero([
+            'contacts_get' => fn (string $where) => str_contains($where, 'Name')
+                ? [['ContactID' => 'someone-else', 'Name' => 'Sara Parent', 'EmailAddress' => 'other@example.test', 'ContactStatus' => 'ACTIVE']]
+                : [],
+            // Xero refuses a second contact with the same name.
+            'contact_put' => fn (array $body) => str_contains($body['Contacts'][0]['Name'], '(')
+                ? Http::response(['Contacts' => [['ContactID' => 'contact-new']]], 200)
+                : Http::response(['Type' => 'ValidationException', 'Message' => 'A validation exception occurred',
+                    'Elements' => [['ValidationErrors' => [['Message' => 'The contact name Sara Parent is already assigned to another contact.']]]]], 400),
+        ]);
+        $this->connect();
+        $this->confirmedPayment(100, ['email' => 'sara@example.test']);
+
+        $this->runPoster();
+
+        $this->assertCount(2, $this->contactPuts);
+        $this->assertSame('Sara Parent (sara@example.test)', $this->contactPuts[1]['Contacts'][0]['Name']);
+        $this->assertSame('contact-new', $this->transactionPuts[0]['body']['BankTransactions'][0]['Contact']['ContactID']);
+        $this->assertSame('posted', XeroPaymentPosting::first()->status);
+    }
+
+    public function test_each_product_can_use_its_own_income_account(): void
+    {
+        $this->connect();
+        $uniform = Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Uniform', 'description' => '', 'fee' => 80, 'state' => 'active', 'xero_account_code' => '210']);
+        $trip = Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Trip', 'description' => '', 'fee' => 170, 'state' => 'active']);
+
+        $this->confirmedPayment(250, ['details' => [
+            ['title' => 'Uniform', 'fee' => 80, 'product_id' => $uniform->id],
+            ['title' => 'Trip', 'fee' => 170, 'product_id' => $trip->id],
+        ]]);
+
+        $this->runPoster();
+
+        $lines = $this->transactionPuts[0]['body']['BankTransactions'][0]['LineItems'];
+        $this->assertCount(2, $lines);
+        $this->assertSame(['210', '200'], [$lines[0]['AccountCode'], $lines[1]['AccountCode']]);
+        $this->assertEquals([80.0, 170.0], [$lines[0]['UnitAmount'], $lines[1]['UnitAmount']]);
+    }
+
+    public function test_one_line_is_used_when_the_items_do_not_add_up_to_the_amount_paid(): void
+    {
+        $this->connect();
+        $this->confirmedPayment(250, ['details' => [['title' => 'Trip', 'fee' => 200, 'product_id' => null]]]);
+
+        $this->runPoster();
+
+        $lines = $this->transactionPuts[0]['body']['BankTransactions'][0]['LineItems'];
+        $this->assertCount(1, $lines);
+        $this->assertEquals(250.0, $lines[0]['UnitAmount']);
+    }
+
+    // -- when Xero says no --------------------------------------------------
+
+    public function test_a_temporary_error_is_retried_later_with_the_same_key(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment();
+        $this->fakeXero(['transaction' => fn (array $body) => Http::response('down', 503)]);
+
+        $this->runPoster();
+
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('pending', $posting->status);
+        $this->assertSame(1, $posting->attempts);
+        $this->assertTrue($posting->next_attempt_at->isFuture());
+
+        // Not tried again until it is due...
+        $this->runPoster();
+        $this->assertCount(1, $this->transactionPuts);
+
+        // ...and when it is, Xero is back and the same key is used.
+        $this->fakeXero();
+        $posting->update(['next_attempt_at' => now()->subSecond()]);
+        $this->runPoster();
+
+        $this->assertSame('posted', $posting->fresh()->status);
+        $this->assertSame("edfundo-pay-{$payment->id}-0", $this->transactionPuts[count($this->transactionPuts) - 1]['key']);
+    }
+
+    public function test_a_payment_that_keeps_failing_is_given_up_on(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+        $this->fakeXero(['transaction' => fn (array $body) => Http::response('down', 500)]);
+        $posting = XeroPaymentPosting::first();
+
+        for ($i = 0; $i < count(config('xero.retry_delays')) + 1; $i++) {
+            XeroPaymentPosting::query()->update(['next_attempt_at' => now()->subSecond()]);
+            $this->runPoster();
+        }
+
+        $this->assertSame('failed', $posting->fresh()->status);
+    }
+
+    public function test_a_refusal_from_xero_needs_attention_and_is_not_retried(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+        $this->fakeXero(['transaction' => fn (array $body) => Http::response(['Type' => 'ValidationException', 'Message' => 'A validation exception occurred',
+            'Elements' => [['ValidationErrors' => [['Message' => 'Account code \'200\' is not a valid code for this document.']]]]], 400)]);
+
+        $this->runPoster();
+        $this->runPoster();
+
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('needs_attention', $posting->status);
+        $this->assertStringContainsString("Account code '200' is not a valid code", $posting->last_error);
+        $this->assertCount(1, $this->transactionPuts);
+    }
+
+    public function test_a_rate_limit_waits_for_the_time_xero_asks(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+        $this->fakeXero(['transaction' => fn (array $body) => Http::response('slow down', 429, ['Retry-After' => '120'])]);
+
+        $this->runPoster();
+
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('pending', $posting->status);
+        $this->assertEqualsWithDelta(120, now()->diffInSeconds($posting->next_attempt_at), 5);
+    }
+
+    public function test_trying_again_sends_it_with_a_new_key(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment();
+        $this->fakeXero(['transaction' => fn (array $body) => Http::response(['Message' => 'Bad'], 400)]);
+        $this->runPoster();
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('needs_attention', $posting->status);
+
+        $this->fakeXero();
+        $this->asOwner()->post(route('merchant.integrations.xero.retry', $posting->id))->assertRedirect();
+        $this->runPoster();
+
+        $this->assertSame('posted', $posting->fresh()->status);
+        $this->assertSame("edfundo-pay-{$payment->id}-0", $this->transactionPuts[0]['key']);
+        $this->assertSame("edfundo-pay-{$payment->id}-1", $this->transactionPuts[1]['key']);
+    }
+
+    public function test_a_merchant_cannot_retry_another_merchants_payment(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+        $posting = XeroPaymentPosting::first();
+        $posting->update(['status' => 'needs_attention']);
+
+        $other = Merchant::create(['name' => 'Other', 'email' => 'other@example.test', 'password' => 'password123', 'is_active' => true, 'must_change_password' => false]);
+        $this->flushSession();
+
+        $this->actingAs($other, 'merchants')->post(route('merchant.integrations.xero.retry', $posting->id))->assertNotFound();
+        $this->assertSame('needs_attention', $posting->fresh()->status);
+    }
+
+    // -- tokens and reconnecting -------------------------------------------
+
+    public function test_an_expiring_token_is_refreshed_before_sending(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subMinute()]);
+        $this->confirmedPayment();
+
+        $this->runPoster();
+
+        $connection = XeroConnection::first();
+        $this->assertSame('new-access', $connection->access_token);
+        $this->assertSame('new-refresh', $connection->refresh_token);
+        $this->assertSame('posted', XeroPaymentPosting::first()->status);
+
+        $refreshes = Http::recorded(fn (Request $r) => str_contains($r->url(), '/connect/token'));
+        $this->assertCount(1, $refreshes);
+        $this->assertStringContainsString('grant_type=refresh_token', $refreshes->first()[0]->body());
+        $this->assertStringContainsString('refresh_token=old-refresh', $refreshes->first()[0]->body());
+    }
+
+    public function test_a_token_xero_turns_down_is_refreshed_and_the_call_retried(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+
+        $calls = 0;
+        $this->fakeXero(['transaction' => function (array $body) use (&$calls) {
+            return ++$calls === 1
+                ? Http::response('', 401)
+                : Http::response(['BankTransactions' => [['BankTransactionID' => 'tx-ok']]], 200);
+        }]);
+
+        $this->runPoster();
+
+        $this->assertSame('posted', XeroPaymentPosting::first()->status);
+        $this->assertSame('new-access', XeroConnection::first()->access_token);
+    }
+
+    public function test_losing_access_holds_payments_and_emails_the_owner_once(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subMinute()]);
+        $this->confirmedPayment();
+        $this->fakeXero(['token' => fn () => Http::response(['error' => 'invalid_grant'], 400)]);
+
+        $this->runPoster();
+        $this->runPoster();
+
+        $connection = XeroConnection::first();
+        $this->assertSame('needs_reconnect', $connection->status);
+        $this->assertNotNull($connection->reconnect_notified_at);
+        Mail::assertSent(XeroReconnectMail::class, 1);
+        Mail::assertSent(XeroReconnectMail::class, fn ($mail) => $mail->hasTo('owner@twedex.test'));
+
+        // The payment waits: neither failed nor given up on.
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('pending', $posting->status);
+        $this->assertSame(0, $posting->attempts);
+        $this->assertCount(0, $this->transactionPuts);
+    }
+
+    public function test_payments_confirmed_while_disconnected_by_xero_are_kept_and_sent_after_reconnecting(): void
+    {
+        $connection = $this->connect(['status' => XeroConnection::STATUS_NEEDS_RECONNECT]);
+
+        $this->confirmedPayment();
+        $this->runPoster();
+        $this->assertSame('pending', XeroPaymentPosting::first()->status);
+        $this->assertCount(0, $this->transactionPuts);
+
+        $connection->update(['status' => XeroConnection::STATUS_ACTIVE]);
+        $this->runPoster();
+
+        $this->assertSame('posted', XeroPaymentPosting::first()->status);
+    }
+
+    // -- connecting ---------------------------------------------------------
+
+    public function test_connect_sends_the_merchant_to_xero_with_a_state(): void
+    {
+        $response = $this->asOwner()->get(route('merchant.integrations.xero.connect'));
+
+        $response->assertRedirect();
+        $url = $response->headers->get('Location');
+        $this->assertStringStartsWith('https://login.xero.com/identity/connect/authorize?', $url);
+        parse_str(parse_url($url, PHP_URL_QUERY), $q);
+        $this->assertSame('test-client', $q['client_id']);
+        $this->assertSame('https://pay.test/merchant/integrations/xero/callback', $q['redirect_uri']);
+        $this->assertStringContainsString('accounting.banktransactions', $q['scope']);
+        $this->assertStringContainsString('offline_access', $q['scope']);
+        $this->assertSame(session('xero_oauth_state'), $q['state']);
+    }
+
+    public function test_coming_back_from_xero_connects_the_only_organisation(): void
+    {
+        $this->asOwner()->withSession(['xero_oauth_state' => 'abc'])
+            ->get(route('merchant.integrations.xero.callback', ['code' => 'the-code', 'state' => 'abc']))
+            ->assertRedirect(route('merchant.integrations.xero'))
+            ->assertSessionHas('success');
+
+        $connection = XeroConnection::first();
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('tenant-1', $connection->tenant_id);
+        $this->assertSame('Twedex Ltd', $connection->tenant_name);
+        $this->assertSame('AED', $connection->base_currency);
+        $this->assertSame('new-access', $connection->access_token);
+        $this->assertFalse($connection->isConfigured(), 'still needs a bank account and income account');
+
+        // The tokens are encrypted in the database, not stored as they are.
+        $raw = \DB::table('xero_connections')->first();
+        $this->assertStringNotContainsString('new-access', $raw->access_token);
+        $this->assertStringNotContainsString('new-refresh', $raw->refresh_token);
+    }
+
+    public function test_a_wrong_state_is_refused(): void
+    {
+        $this->asOwner()->withSession(['xero_oauth_state' => 'abc'])
+            ->get(route('merchant.integrations.xero.callback', ['code' => 'the-code', 'state' => 'forged']))
+            ->assertRedirect(route('merchant.integrations.xero'))
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, XeroConnection::count());
+        $tokenCalls = Http::recorded(fn (Request $r) => str_contains($r->url(), '/connect/token'));
+        $this->assertCount(0, $tokenCalls);
+    }
+
+    public function test_cancelling_at_xero_connects_nothing(): void
+    {
+        $this->asOwner()->withSession(['xero_oauth_state' => 'abc'])
+            ->get(route('merchant.integrations.xero.callback', ['error' => 'access_denied', 'state' => 'abc']))
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, XeroConnection::count());
+    }
+
+    public function test_with_several_organisations_the_merchant_chooses(): void
+    {
+        $this->fakeXero(['connections' => [
+            ['id' => 'c1', 'tenantId' => 't1', 'tenantName' => 'School A', 'tenantType' => 'ORGANISATION'],
+            ['id' => 'c2', 'tenantId' => 't2', 'tenantName' => 'School B', 'tenantType' => 'ORGANISATION'],
+            ['id' => 'c3', 'tenantId' => 't3', 'tenantName' => 'An accountant', 'tenantType' => 'PRACTICEMANAGER'],
+        ]]);
+
+        $this->asOwner()->withSession(['xero_oauth_state' => 'abc'])
+            ->get(route('merchant.integrations.xero.callback', ['code' => 'c', 'state' => 'abc']));
+
+        $this->assertSame('pending', XeroConnection::first()->status);
+        $this->assertNull(XeroConnection::first()->tenant_id);
+
+        $this->asOwner()->get(route('merchant.integrations.xero'))
+            ->assertOk()->assertSee('School A')->assertSee('School B')->assertDontSee('An accountant');
+
+        $this->asOwner()->post(route('merchant.integrations.xero.organisation'), ['tenant_id' => 't2'])
+            ->assertRedirect(route('merchant.integrations.xero'));
+
+        $connection = XeroConnection::first();
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('t2', $connection->tenant_id);
+        $this->assertSame('School B', $connection->tenant_name);
+
+        $this->asOwner()->post(route('merchant.integrations.xero.organisation'), ['tenant_id' => 'not-shared'])
+            ->assertRedirect(route('merchant.integrations.xero'));
+        $this->assertSame('t2', $connection->fresh()->tenant_id);
+    }
+
+    public function test_reconnecting_the_same_organisation_keeps_the_settings(): void
+    {
+        $this->connect(['status' => XeroConnection::STATUS_NEEDS_RECONNECT, 'reconnect_notified_at' => now()]);
+
+        $this->asOwner()->withSession(['xero_oauth_state' => 'abc'])
+            ->get(route('merchant.integrations.xero.callback', ['code' => 'c', 'state' => 'abc']));
+
+        $connection = XeroConnection::first();
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('bank-1', $connection->bank_account_id);
+        $this->assertNull($connection->reconnect_notified_at);
+        $this->assertSame(1, XeroConnection::count());
+    }
+
+    // -- settings -----------------------------------------------------------
+
+    public function test_the_settings_page_lists_aed_banks_and_income_accounts_only(): void
+    {
+        $this->connect(['bank_account_id' => null, 'default_account_code' => null]);
+
+        $this->asOwner()->get(route('merchant.integrations.xero'))
+            ->assertOk()
+            ->assertSee('Business Bank')
+            ->assertDontSee('Dollar Bank')
+            ->assertSee('Trip income')
+            ->assertSee('Uniform income')
+            ->assertDontSee('Advertising');
+    }
+
+    public function test_saving_the_settings_stores_the_accounts_and_product_overrides(): void
+    {
+        $this->connect(['bank_account_id' => null, 'default_account_code' => null]);
+        $uniform = Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Uniform', 'description' => '', 'fee' => 80, 'state' => 'active']);
+        $other = Merchant::create(['name' => 'Other', 'email' => 'o@example.test', 'password' => 'password123', 'is_active' => true, 'must_change_password' => false]);
+        $theirs = Product::create(['merchant_id' => $other->id, 'name' => 'Theirs', 'description' => '', 'fee' => 10, 'state' => 'active']);
+
+        $this->asOwner()->post(route('merchant.integrations.xero.settings'), [
+            'bank_account_id' => 'bank-1',
+            'default_account_code' => '200',
+            'product_account' => [$uniform->id => '210', $theirs->id => '210'],
+        ])->assertSessionHas('success');
+
+        $connection = XeroConnection::first();
+        $this->assertSame('bank-1', $connection->bank_account_id);
+        $this->assertSame('Business Bank', $connection->bank_account_name);
+        $this->assertSame('200', $connection->default_account_code);
+        $this->assertSame('Trip income', $connection->default_account_name);
+        $this->assertTrue($connection->isConfigured());
+        $this->assertSame('210', $uniform->fresh()->xero_account_code);
+        $this->assertNull($theirs->fresh()->xero_account_code, "another merchant's product is not changed");
+
+        // Clearing the box goes back to the default.
+        $this->asOwner()->post(route('merchant.integrations.xero.settings'), [
+            'bank_account_id' => 'bank-1', 'default_account_code' => '200', 'product_account' => [$uniform->id => ''],
+        ]);
+        $this->assertNull($uniform->fresh()->xero_account_code);
+    }
+
+    public function test_accounts_that_are_not_in_xero_are_refused(): void
+    {
+        $this->connect(['bank_account_id' => null, 'default_account_code' => null]);
+
+        foreach ([
+            ['bank_account_id' => 'bank-usd', 'default_account_code' => '200'],   // not an AED bank
+            ['bank_account_id' => 'bank-1', 'default_account_code' => '400'],     // an expense account
+            ['bank_account_id' => 'bank-1', 'default_account_code' => '200', 'product_account' => [1 => '999']],
+        ] as $input) {
+            $this->asOwner()->post(route('merchant.integrations.xero.settings'), $input)->assertSessionHas('error');
+        }
+
+        $this->assertNull(XeroConnection::first()->bank_account_id);
+    }
+
+    public function test_an_organisation_in_another_currency_cannot_be_set_up(): void
+    {
+        $this->connect(['base_currency' => 'GBP', 'bank_account_id' => null, 'default_account_code' => null]);
+
+        $this->asOwner()->post(route('merchant.integrations.xero.settings'), ['bank_account_id' => 'bank-1', 'default_account_code' => '200'])
+            ->assertSessionHas('error');
+
+        $this->assertNull(XeroConnection::first()->bank_account_id);
+        $this->asOwner()->get(route('merchant.integrations.xero'))->assertSee('uses GBP');
+    }
+
+    // -- who can see it -----------------------------------------------------
+
+    public function test_only_the_owner_can_use_the_xero_page(): void
+    {
+        $this->connect();
+        $staff = MerchantUser::create([
+            'merchant_id' => $this->merchant->id, 'name' => 'Staff Person', 'email' => 'staff@twedex.test',
+            'password' => 'memberpass1', 'role' => 'staff',
+        ]);
+
+        $this->withSession(['merchant_member_id' => $staff->id])->actingAs($this->merchant, 'merchants')
+            ->get(route('merchant.integrations.xero'))->assertRedirect()->assertSessionHas('error');
+
+        $this->withSession(['merchant_member_id' => $staff->id])->actingAs($this->merchant, 'merchants')
+            ->post(route('merchant.integrations.xero.disconnect'))->assertRedirect()->assertSessionHas('error');
+
+        $this->assertSame('active', XeroConnection::first()->status);
+    }
+
+    public function test_the_page_is_not_there_when_the_feature_is_off(): void
+    {
+        config(['xero.enabled' => false]);
+
+        $this->asOwner()->get(route('merchant.integrations.xero'))->assertNotFound();
+        $this->asOwner()->get(route('merchant.integrations.xero.connect'))->assertNotFound();
+        $this->asOwner()->get(route('merchant.settings.api-keys'))->assertOk()->assertDontSee('integrations/xero');
+    }
+
+    public function test_the_xero_tab_shows_when_the_feature_is_on(): void
+    {
+        $this->asOwner()->get(route('merchant.settings.api-keys'))->assertOk()->assertSee(route('merchant.integrations.xero'));
+    }
+
+    // -- disconnecting ------------------------------------------------------
+
+    public function test_disconnecting_wipes_the_tokens_and_flags_what_was_waiting(): void
+    {
+        $this->connect();
+        $this->confirmedPayment();
+
+        $this->asOwner()->post(route('merchant.integrations.xero.disconnect'))->assertRedirect(route('merchant.integrations.xero'));
+
+        $connection = XeroConnection::first();
+        $this->assertSame('disconnected', $connection->status);
+        $this->assertNull($connection->access_token);
+        $this->assertNull($connection->refresh_token);
+
+        $deleted = Http::recorded(fn (Request $r) => $r->method() === 'DELETE' && str_contains($r->url(), '/connections/conn-1'));
+        $this->assertCount(1, $deleted);
+
+        $posting = XeroPaymentPosting::first();
+        $this->assertSame('needs_attention', $posting->status);
+        $this->assertStringContainsString('disconnected', $posting->last_error);
+
+        // And nothing new is queued afterwards.
+        $this->confirmedPayment();
+        $this->assertSame(1, XeroPaymentPosting::count());
+    }
+
+    // -- showing it ---------------------------------------------------------
+
+    public function test_payments_show_whether_they_reached_xero(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment();
+        $this->runPoster();
+
+        $this->asOwner()->get(route('merchant.payments.index'))->assertOk()->assertSee('Xero: Sent to Xero');
+        $this->asOwner()->get(route('merchant.payments.show', $payment->id))->assertOk()->assertSee('Sent to Xero');
+        $this->asOwner()->get(route('merchant.integrations.xero'))->assertOk()->assertSee('Edfundo Pay', false)->assertSee('#' . $payment->id);
+    }
+}

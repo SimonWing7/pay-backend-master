@@ -14,7 +14,7 @@ class PaymentService extends Service
 
     private function buildPaymentQuery(?int $merchantId, array $filters, string $sortBy, string $sortDir)
     {
-        $query = AppUserPayment::with(['appUser', 'invoice.merchant', 'invoice.consumer', 'invoice.invoiceDetails']);
+        $query = AppUserPayment::with(['appUser', 'invoice.merchant', 'invoice.consumer', 'invoice.invoiceDetails', 'xeroPosting']);
 
         if ($merchantId) {
             $query->whereHas('invoice', function ($q) use ($merchantId) {
@@ -420,6 +420,10 @@ class PaymentService extends Service
             $payment->loadMissing('invoice.consumer', 'invoice.invoiceDetails');
             $this->webhookService->dispatch($merchant, 'payment.paid', $this->buildWebhookPayload($payment));
         }
+
+        // Queue it for the merchant's Xero, if they have connected one. This never
+        // throws, so it cannot get in the way of the payment itself.
+        app(XeroService::class)->queuePosting($payment);
 
         if ($sendReceipt && !empty($payment->customer_email)) {
             try {

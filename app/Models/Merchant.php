@@ -154,6 +154,11 @@ class Merchant extends Authenticatable
         return $this->hasMany(MerchantUser::class);
     }
 
+    public function xeroConnection()
+    {
+        return $this->hasOne(XeroConnection::class);
+    }
+
     public function billingCards()
     {
         return $this->hasMany(MerchantBillingCard::class);

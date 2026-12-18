@@ -7,6 +7,9 @@
         ['route' => 'merchant.settings.two-factor', 'icon' => 'fa-shield-halved', 'label' => 'Two-Factor',    'owner' => false],
         ['route' => 'merchant.settings.api-keys',  'icon' => 'fa-key',      'label' => 'API & Integrations', 'owner' => true],
     ];
+    if (config('xero.enabled')) {
+        $tabs[] = ['route' => 'merchant.integrations.xero', 'icon' => 'fa-plug', 'label' => 'Xero', 'owner' => true];
+    }
     $tabs = array_values(array_filter($tabs, fn ($t) => $isOwner || !$t['owner']));
 @endphp
 <div class="flex gap-1 mb-6 border-b border-gray-200">

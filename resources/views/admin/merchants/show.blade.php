@@ -284,6 +284,31 @@
 
 @include('admin.merchants._two-factor')
 
+@if($xero)
+{{-- Xero --}}
+<div class="card p-6 mb-6">
+    <h3 class="text-sm font-semibold text-gray-700 mb-3">Xero</h3>
+    <div class="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm">
+        <span class="font-semibold text-gray-800">{{ $xero->tenant_name ?: 'Not connected' }}</span>
+        @if($xero->status === 'active')
+            <span class="badge-success">Connected</span>
+        @else
+            <span class="badge-warning">{{ $xero->statusLabel() }}</span>
+        @endif
+        <span class="text-xs text-gray-500">{{ $xero->isConfigured() ? 'Sending to ' . $xero->bank_account_name : 'Setup not finished' }}</span>
+        @if($xero->last_posted_at)
+            <span class="text-xs text-gray-500">Last sent {{ $xero->last_posted_at->dubai()->format('d M Y, H:i') }}</span>
+        @endif
+        @if($xeroAttention > 0)
+            <span class="badge-warning">{{ $xeroAttention }} need attention</span>
+        @endif
+    </div>
+    @if($xero->last_error)
+        <p class="text-xs text-gray-500 mt-2">{{ $xero->last_error }}</p>
+    @endif
+</div>
+@endif
+
 {{-- Billing --}}
 <div class="card p-6 mb-6">
     <div class="flex items-center justify-between mb-4">

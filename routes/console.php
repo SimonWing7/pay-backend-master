@@ -39,3 +39,6 @@ Schedule::command('billing:charge')->dailyAt('09:00')->timezone('Asia/Dubai')->w
 
 // Re-send merchant webhooks that failed (merchant down, firewall block, etc.).
 Schedule::command('webhooks:retry')->everyMinute()->withoutOverlapping();
+
+// Record confirmed payments in merchants' Xero (does nothing unless XERO_ENABLED=true).
+Schedule::command('xero:post-payments')->everyMinute()->withoutOverlapping();
