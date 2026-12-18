@@ -852,7 +852,7 @@ class XeroTest extends TestCase
         $this->fakeXero();
 
         $key = null;
-        $this->asOwner()->get(route('merchant.integrations.xero'))->assertOk()->assertSee('Custom payment URL')->assertSee('Add another online payment option')->assertSee('Copy')->assertSee('[INVOICENUMBER]', false);
+        $this->asOwner()->get(route('merchant.integrations.xero'))->assertOk()->assertSee('Custom payment URL')->assertSee('Add another online payment option')->assertSee('Manage themes')->assertSee('Copy')->assertSee('[INVOICENUMBER]', false);
         $key = XeroConnection::first()->pay_key;
         $this->assertNotEmpty($key);
         $this->assertGreaterThanOrEqual(32, strlen($key));

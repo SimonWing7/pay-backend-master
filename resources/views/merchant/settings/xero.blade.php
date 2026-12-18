@@ -245,6 +245,8 @@
             <li>Scroll down and click <strong>Add another online payment option</strong>.</li>
             <li>Select <strong>Custom payment URL</strong> and click Continue.</li>
             <li>Enter the account name <strong>Edfundo Pay</strong>, paste the address above exactly as it is (including the square brackets), enter <strong>Pay by Bank</strong> as the Pay now button text, and click Save.</li>
+            <li>Back in Settings, Sales, Online payment services, select <strong>Connected services</strong> at the top and click <strong>Manage themes</strong>.</li>
+            <li>Next to the invoice theme you use, choose <strong>Edfundo Pay</strong> from the drop-down and click Save. Until you do this the button does not appear on invoices.</li>
         </ol>
         <script>
             document.getElementById('xero-pay-copy').addEventListener('click', function () {
