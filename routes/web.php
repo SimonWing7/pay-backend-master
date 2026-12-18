@@ -13,6 +13,9 @@ require __DIR__.'/merchant.php';
 Route::get('/invoice/{uuid}', [App\Http\Controllers\PublicInvoiceController::class, 'show'])->name('public.invoice.show');
 Route::post('/invoice/{uuid}/pay', [App\Http\Controllers\PublicInvoiceController::class, 'pay'])->name('public.invoice.pay');
 
+// A merchant's Xero "Pay now" button: finds the payment link for the invoice Xero names
+Route::get('/xero-pay/{key}', [App\Http\Controllers\PublicXeroPayController::class, 'show'])->middleware('throttle:30,1')->name('public.xero-pay');
+
 // Lean return URL (customer lands here after Lean SDK callback redirects)
 Route::get('/payment/return', [App\Http\Controllers\PublicInvoiceController::class, 'paymentReturn'])->name('public.payment.return');
 

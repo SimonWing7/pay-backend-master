@@ -231,6 +231,21 @@
     </div>
     @endif
 
+    {{-- Pay now button --}}
+    @if($connection->isConfigured() && $connection->isActive() && $connection->canInvoice())
+    <div class="card p-6">
+        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-1">"Pay now" button on your Xero invoices</h3>
+        <p class="text-xs text-gray-400 mb-3">Add this once in Xero and each invoice gets a button that takes the parent to their own payment page.</p>
+        <input type="text" readonly class="form-input text-xs" value="{{ $connection->payNowUrl() }}" onclick="this.select()">
+        <ol class="text-xs text-gray-500 list-decimal pl-5 mt-3 space-y-1">
+            <li>In Xero go to Settings, Invoice settings, Payment services.</li>
+            <li>Add a payment service and choose <strong>Custom payment URL</strong>.</li>
+            <li>Name it "Edfundo Pay", set the button text to "Pay by bank" and paste the address above, exactly as it is, including the square brackets.</li>
+            <li>Assign it to the invoice template you use (Standard, unless you made your own).</li>
+        </ol>
+    </div>
+    @endif
+
     {{-- Recent payments --}}
     <div class="card overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">

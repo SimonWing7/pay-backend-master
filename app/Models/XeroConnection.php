@@ -12,7 +12,7 @@ class XeroConnection extends Model
     public const STATUS_DISCONNECTED = 'disconnected';
 
     protected $fillable = [
-        'merchant_id', 'status', 'xero_connection_id', 'tenant_id', 'tenant_name', 'base_currency',
+        'merchant_id', 'pay_key', 'status', 'xero_connection_id', 'tenant_id', 'tenant_name', 'base_currency',
         'access_token', 'refresh_token', 'access_token_expires_at', 'scopes',
         'bank_account_id', 'bank_account_name', 'default_account_code', 'default_account_name',
         'last_error', 'last_posted_at', 'reconnect_notified_at', 'connected_at',
@@ -66,6 +66,16 @@ class XeroConnection extends Model
     {
         return in_array($this->status, [self::STATUS_ACTIVE, self::STATUS_NEEDS_RECONNECT], true)
             && $this->isConfigured();
+    }
+
+    /** The address to give Xero for the "Pay now" button, with Xero's placeholders left in. */
+    public function payNowUrl(): string
+    {
+        if (!$this->pay_key) {
+            $this->forceFill(['pay_key' => \Illuminate\Support\Str::random(32)])->save();
+        }
+
+        return route('public.xero-pay', $this->pay_key) . '?inv=[INVOICENUMBER]&amount=[AMOUNTDUE]';
     }
 
     public function invoices()

@@ -774,6 +774,90 @@ class XeroTest extends TestCase
         $this->assertCount(0, $this->contactUpdates);
     }
 
+    // -- the "Pay now" button -----------------------------------------------
+
+    /** A Xero invoice with its payment link, ready for the Pay now button to find. */
+    private function linkedInvoice(array $overrides = []): XeroInvoice
+    {
+        $invoice = Invoice::create(['merchant_id' => $this->merchant->id, 'total_fee' => 100, 'status' => InvoiceStatus::Draft, 'link_type' => 'batch']);
+
+        return XeroInvoice::create($overrides + [
+            'merchant_id' => $this->merchant->id, 'invoice_id' => $invoice->id, 'tenant_id' => 'tenant-1',
+            'xero_invoice_id' => 'xinv-1', 'xero_invoice_number' => 'INV-0001', 'amount' => 100,
+        ]);
+    }
+
+    public function test_the_pay_now_button_sends_the_payer_to_their_own_payment_page(): void
+    {
+        $connection = $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $row = $this->linkedInvoice();
+        $url = $connection->payNowUrl();
+
+        $this->assertStringContainsString('inv=[INVOICENUMBER]&amount=[AMOUNTDUE]', $url);
+
+        $key = $connection->fresh()->pay_key;
+        foreach (['100', '100.00', 'AED 100.00'] as $amount) {
+            $this->get(route('public.xero-pay', $key) . '?' . http_build_query(['inv' => 'INV-0001', 'amount' => $amount]))
+                ->assertRedirect(route('public.invoice.show', $row->invoice->uuid));
+        }
+    }
+
+    public function test_the_pay_now_button_shows_nothing_unless_number_and_amount_both_match(): void
+    {
+        $connection = $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->linkedInvoice();
+        $connection->payNowUrl();
+        $key = $connection->fresh()->pay_key;
+
+        foreach ([
+            ['inv' => 'INV-0001', 'amount' => '99.00'],
+            ['inv' => 'INV-0001', 'amount' => '[AMOUNTDUE]'],
+            ['inv' => 'INV-0001'],
+            ['inv' => 'INV-0002', 'amount' => '100'],
+            ['amount' => '100'],
+        ] as $query) {
+            $this->get(route('public.xero-pay', $key) . '?' . http_build_query($query))
+                ->assertNotFound()->assertSee("We couldn't find that invoice", false)->assertDontSee('Sara');
+        }
+    }
+
+    public function test_one_merchants_button_cannot_reach_another_merchants_invoices(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->linkedInvoice();
+
+        $other = Merchant::create([
+            'name' => 'Other School', 'email' => 'owner@other.test', 'password' => 'password123',
+        ]);
+        $theirs = XeroConnection::create(['merchant_id' => $other->id, 'status' => 'active', 'tenant_id' => 'tenant-2', 'access_token' => 'x', 'refresh_token' => 'y', 'scopes' => self::INVOICE_SCOPES]);
+        $theirs->payNowUrl();
+
+        $this->get(route('public.xero-pay', $theirs->fresh()->pay_key) . '?inv=INV-0001&amount=100')->assertNotFound();
+        $this->get(route('public.xero-pay', 'not-a-real-key') . '?inv=INV-0001&amount=100')->assertNotFound();
+    }
+
+    public function test_the_pay_now_button_is_off_when_xero_is_off(): void
+    {
+        $connection = $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->linkedInvoice();
+        $connection->payNowUrl();
+        config(['xero.enabled' => false]);
+
+        $this->get(route('public.xero-pay', $connection->fresh()->pay_key) . '?inv=INV-0001&amount=100')->assertNotFound();
+    }
+
+    public function test_the_page_shows_the_address_to_give_xero(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $key = null;
+        $this->asOwner()->get(route('merchant.integrations.xero'))->assertOk()->assertSee('Custom payment URL')->assertSee('[INVOICENUMBER]', false);
+        $key = XeroConnection::first()->pay_key;
+        $this->assertNotEmpty($key);
+        $this->assertGreaterThanOrEqual(32, strlen($key));
+    }
+
     public function test_the_connection_knows_whether_xero_allowed_invoices(): void
     {
         $this->assertTrue((new XeroConnection(['scopes' => self::INVOICE_SCOPES]))->canInvoice());
