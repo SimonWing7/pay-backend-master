@@ -8,16 +8,7 @@
 
 @include('merchant.settings._tabs')
 
-@if(session('success'))
-<div class="alert-success mb-5 flex items-center gap-3">
-    <i class="fas fa-check-circle text-green-500"></i> {{ session('success') }}
-</div>
-@endif
-@if(session('error'))
-<div class="alert-error mb-5 flex items-center gap-3">
-    <i class="fas fa-exclamation-circle text-red-500"></i> {{ session('error') }}
-</div>
-@endif
+{{-- Success and error messages are shown by the layout. --}}
 @if($problem)
 <div class="alert-error mb-5 flex items-center gap-3">
     <i class="fas fa-exclamation-circle text-red-500"></i> Xero said: {{ $problem }}
