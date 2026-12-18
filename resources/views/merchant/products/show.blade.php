@@ -293,7 +293,7 @@
                 <th class="text-right" style="width:1%;white-space:nowrap;">Amount</th>
                 <th class="text-left">Link</th>
                 <th class="text-left">Payment</th>
-                <th class="text-right" style="width:1%;white-space:nowrap;">Actions</th>
+                <th style="width:1%;"><span class="sr-only">Actions</span></th>
             </tr>
         </thead>
         <tbody>
@@ -362,33 +362,39 @@
                 <td class="text-right whitespace-nowrap">
                     @php $inXero = $invoice->isInXero(); @endphp
                     @if($unpaid)
-                    <button type="button" class="text-gray-400 hover:text-purple-600 transition-colors text-xs font-medium mr-3"
-                        data-link="{{ route('public.invoice.show', $invoice->uuid) }}" onclick="copyPayerLink(this)"
-                        title="Copy this person's payment link, e.g. to send by WhatsApp">
-                        <i class="fas fa-copy"></i> <span class="hidden xl:inline">Copy link</span>
-                    </button>
-                    @endif
-                    @if($unpaid && $hasEmail && !$inXero)
-                    <form method="POST" action="{{ route('merchant.invoices.resend-link', $invoice->id) }}" class="inline">
-                        @csrf
-                        <button type="submit" class="text-gray-400 hover:text-blue-600 transition-colors text-xs font-medium mr-3" title="Email this link now">
-                            <i class="fas fa-paper-plane"></i> <span class="hidden xl:inline">{{ in_array($invoice->link_email_status, ['sent', null], true) ? 'Resend' : 'Send' }}</span>
+                    <div class="payer-menu inline-block text-left">
+                        <button type="button" onclick="togglePayerMenu(this)" aria-haspopup="menu" aria-label="Actions for {{ $invoice->consumer?->name }}"
+                            class="w-8 h-8 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+                            <i class="fas fa-ellipsis-v"></i>
                         </button>
-                    </form>
-                    @endif
-                    @if($unpaid)
-                    <a href="{{ route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $product->id]) }}"
-                        class="text-gray-400 hover:text-amber-600 transition-colors text-xs font-medium mr-3"
-                        title="Change this person's amount, card payment link or due date">
-                        <i class="fas fa-pen"></i> <span class="hidden xl:inline">Edit</span>
-                    </a>
-                    @endif
-                    @if($unpaid)
-                    <form method="POST" action="{{ route('merchant.products.payers.remove', [$product->id, $invoice->id]) }}" class="inline"
-                        onsubmit="return confirm('Remove this payer from {{ addslashes($product->name) }}? Their payment link will stop working.{{ $invoice->xeroInvoice?->isCreated() ? ' Their invoice in Xero is not changed, so void it in Xero too.' : '' }}');">
-                        @csrf
-                        <button type="submit" class="text-gray-400 hover:text-red-600 transition-colors text-xs" title="Remove from this product"><i class="fas fa-trash"></i></button>
-                    </form>
+                        <div class="payer-menu-list hidden z-50 w-48 bg-white rounded-lg shadow-lg border border-gray-100 py-1" role="menu">
+                            <button type="button" role="menuitem" data-link="{{ route('public.invoice.show', $invoice->uuid) }}" onclick="copyPayerLink(this)"
+                                title="Copy this person's payment link, e.g. to send by WhatsApp"
+                                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 text-left">
+                                <i class="fas fa-copy w-4 text-gray-400"></i> <span>Copy link</span>
+                            </button>
+                            @if($hasEmail && !$inXero)
+                            <form method="POST" action="{{ route('merchant.invoices.resend-link', $invoice->id) }}" class="m-0">
+                                @csrf
+                                <button type="submit" role="menuitem" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 text-left" title="Email this link now">
+                                    <i class="fas fa-paper-plane w-4 text-gray-400"></i> {{ in_array($invoice->link_email_status, ['sent', null], true) ? 'Resend link' : 'Send link' }}
+                                </button>
+                            </form>
+                            @endif
+                            <a href="{{ route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $product->id]) }}" role="menuitem"
+                                class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
+                                title="Change this person's amount, card payment link or due date">
+                                <i class="fas fa-pen w-4 text-gray-400"></i> Edit
+                            </a>
+                            <form method="POST" action="{{ route('merchant.products.payers.remove', [$product->id, $invoice->id]) }}" class="m-0 border-t border-gray-100 mt-1 pt-1"
+                                onsubmit="return confirm('Remove this payer from {{ addslashes($product->name) }}? Their payment link will stop working.{{ $invoice->xeroInvoice?->isCreated() ? ' Their invoice in Xero is not changed, so void it in Xero too.' : '' }}');">
+                                @csrf
+                                <button type="submit" role="menuitem" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-600 hover:bg-red-50 text-left">
+                                    <i class="fas fa-trash w-4"></i> Remove
+                                </button>
+                            </form>
+                        </div>
+                    </div>
                     @endif
                 </td>
             </tr>
@@ -523,12 +529,34 @@
 @push('scripts')
 <script>
 // Copies one payer's personal payment link and briefly confirms on the button.
+function closePayerMenus() {
+    document.querySelectorAll('.payer-menu-list').forEach(function (m) { m.classList.add('hidden'); });
+}
+// The menu is positioned against the window so the table's sideways scrolling cannot clip it.
+function togglePayerMenu(btn) {
+    const list = btn.nextElementSibling;
+    const wasHidden = list.classList.contains('hidden');
+    closePayerMenus();
+    if (!wasHidden) { return; }
+    list.classList.remove('hidden');
+    const r = btn.getBoundingClientRect();
+    list.style.position = 'fixed';
+    list.style.right = (window.innerWidth - r.right) + 'px';
+    list.style.top = (r.bottom + 4) + 'px';
+    if (r.bottom + 4 + list.offsetHeight > window.innerHeight) {
+        list.style.top = Math.max(8, r.top - 4 - list.offsetHeight) + 'px';
+    }
+}
+document.addEventListener('click', function (e) { if (!e.target.closest('.payer-menu')) { closePayerMenus(); } });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closePayerMenus(); } });
+window.addEventListener('scroll', closePayerMenus, true);
+
 function copyPayerLink(btn) {
     const link = btn.dataset.link;
     const label = btn.querySelector('span');
     const done = function () {
         label.textContent = 'Copied!';
-        setTimeout(function () { label.textContent = 'Copy link'; }, 2000);
+        setTimeout(function () { label.textContent = 'Copy link'; closePayerMenus(); }, 1200);
     };
     const fallback = function () {
         const ta = document.createElement('textarea');
