@@ -290,10 +290,10 @@
                 <th class="text-left">Parent</th>
                 <th class="text-left">Children</th>
                 <th class="text-left">Contact</th>
-                <th class="text-right">Amount</th>
+                <th class="text-right" style="width:1%;white-space:nowrap;">Amount</th>
                 <th class="text-left">Link</th>
                 <th class="text-left">Payment</th>
-                <th class="text-right">Actions</th>
+                <th class="text-right" style="width:1%;white-space:nowrap;">Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -323,7 +323,7 @@
                         <div class="text-xs text-gray-400">{{ $invoice->consumer->mobile_number }}</div>
                     @endif
                 </td>
-                <td class="text-sm font-semibold text-gray-800 text-right">{{ number_format($invoice->total_fee, 2) }}</td>
+                <td class="text-sm font-semibold text-gray-800 text-right whitespace-nowrap">{{ number_format($invoice->total_fee, 2) }}</td>
                 <td>
                     @if($invoice->xeroInvoice && $invoice->xeroInvoice->status !== 'skipped')
                         @php $xi = $invoice->xeroInvoice; @endphp
