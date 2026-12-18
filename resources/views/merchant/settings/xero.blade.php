@@ -172,7 +172,7 @@
     <div class="card p-6">
         <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-1">Try an invoice in Xero</h3>
         <p class="text-xs text-gray-400 mb-4">
-            Creates a payment link for a test parent and an invoice for it in Xero, with the link on the invoice.
+            Creates a payment link for a test payer and an invoice for it in Xero, with the link on the invoice.
             Open the invoice in Xero, send it to yourself and see how the link looks. If you pay the link, the payment is recorded against that invoice.
         </p>
 
@@ -185,11 +185,11 @@
             <form method="POST" action="{{ route('merchant.integrations.xero.test-invoice') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 @csrf
                 <div>
-                    <label class="form-label" for="ti_name">Parent name</label>
+                    <label class="form-label" for="ti_name">Payer name</label>
                     <input type="text" name="name" id="ti_name" class="form-input" value="{{ old('name') }}" required>
                 </div>
                 <div>
-                    <label class="form-label" for="ti_email">Parent email</label>
+                    <label class="form-label" for="ti_email">Payer email</label>
                     <input type="email" name="email" id="ti_email" class="form-input" value="{{ old('email') }}" required>
                 </div>
                 <div>
@@ -235,14 +235,34 @@
     @if($connection->isConfigured() && $connection->isActive() && $connection->canInvoice())
     <div class="card p-6">
         <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-1">"Pay now" button on your Xero invoices</h3>
-        <p class="text-xs text-gray-400 mb-3">Add this once in Xero and each invoice gets a button that takes the parent to their own payment page.</p>
-        <input type="text" readonly class="form-input text-xs" value="{{ $connection->payNowUrl() }}" onclick="this.select()">
+        <p class="text-xs text-gray-400 mb-3">Add this once in Xero and each invoice gets a button that takes the payer to their own payment page.</p>
+        <div class="flex items-center gap-2">
+            <input type="text" readonly id="xero-pay-url" class="form-input text-xs flex-1" value="{{ $connection->payNowUrl() }}" onclick="this.select()">
+            <button type="button" id="xero-pay-copy" class="btn-secondary text-sm flex-shrink-0"><i class="fas fa-copy"></i> Copy</button>
+        </div>
         <ol class="text-xs text-gray-500 list-decimal pl-5 mt-3 space-y-1">
-            <li>In Xero go to Settings, Invoice settings, Payment services.</li>
-            <li>Add a payment service and choose <strong>Custom payment URL</strong>.</li>
-            <li>Name it "Edfundo Pay", set the button text to "Pay by bank" and paste the address above, exactly as it is, including the square brackets.</li>
-            <li>Assign it to the invoice template you use (Standard, unless you made your own).</li>
+            <li>In Xero go to Settings, Sales and then Online payment services.</li>
+            <li>Scroll down and click <strong>Add another online payment option</strong>.</li>
+            <li>Select <strong>Custom payment URL</strong> and click Continue.</li>
+            <li>Enter the account name <strong>Edfundo Pay</strong>, paste the address above exactly as it is (including the square brackets), enter <strong>Pay by Bank</strong> as the Pay now button text, and click Save.</li>
         </ol>
+        <script>
+            document.getElementById('xero-pay-copy').addEventListener('click', function () {
+                var box = document.getElementById('xero-pay-url');
+                var button = this;
+                var done = function () {
+                    button.innerHTML = '<i class="fas fa-check"></i> Copied';
+                    setTimeout(function () { button.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 2000);
+                };
+                box.select();
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(box.value).then(done);
+                } else {
+                    document.execCommand('copy');
+                    done();
+                }
+            });
+        </script>
     </div>
     @endif
 
