@@ -179,6 +179,18 @@ class Invoice extends Model
             && now('Asia/Dubai')->toDateString() > $this->due_date->toDateString();
     }
 
+    /**
+     * The description sent to the payer's bank for this link's payments, which
+     * is what appears on the bank statement (32 characters at most). The
+     * merchant's Xero entry carries the same text as its reference, so the
+     * deposit and the entry can be matched on it: keep the two in step by
+     * always building it here.
+     */
+    public function bankNarrative(): string
+    {
+        return mb_strcut('Pay ' . ($this->reference ?: $this->id) . ' ' . ($this->merchant?->name ?? ''), 0, 32);
+    }
+
     /** Past the due date on a link set to stop taking payments then. */
     public function isClosedForPayment(): bool
     {

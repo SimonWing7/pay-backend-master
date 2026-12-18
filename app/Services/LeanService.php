@@ -246,7 +246,7 @@ class LeanService extends Service
             'payment_destination_id' => $destinationId,
             'customer_id'            => $leanCustomerId,
             'purpose_code'            => 'GDS',
-            'description'            => substr('Pay ' . ($invoice->reference ?: $invoice->id) . ' ' . $invoice->merchant->name, 0, 32),
+            'description'            => $invoice->bankNarrative(),
         ];
 
         Log::info('Lean: creating payment intent', [

@@ -504,7 +504,7 @@ class XeroService extends Service
             throw new XeroApiException('Xero is not connected and set up.', XeroApiException::AUTH);
         }
 
-        $payment = AppUserPayment::with(['invoice.invoiceDetails.product', 'invoice.consumer'])->findOrFail($posting->app_user_payment_id);
+        $payment = AppUserPayment::with(['invoice.invoiceDetails.product', 'invoice.consumer', 'invoice.merchant'])->findOrFail($posting->app_user_payment_id);
         $invoice = $payment->invoice;
         $amount = round((float) $posting->amount, 2);
 
@@ -521,10 +521,12 @@ class XeroService extends Service
             'Contact' => ['ContactID' => $contactId],
             'BankAccount' => ['AccountID' => $connection->bank_account_id],
             'Date' => $posting->payment_date->toDateString(),
-            'Reference' => 'Edfundo Pay #' . $payment->id,
+            // The same text the payer's bank is sent, so the bank statement line and
+            // this entry carry matching wording. Falls back to our payment number.
+            'Reference' => $invoice?->bankNarrative() ?: 'Edfundo Pay #' . $payment->id,
             'LineAmountTypes' => 'NoTax',
             'Status' => 'AUTHORISED',
-            'LineItems' => $this->lineItems($connection, $invoice, $amount, $payer),
+            'LineItems' => $this->lineItems($connection, $invoice, $amount, $payer, $payment->id),
         ]]];
 
         // Same key on every automatic retry, so a request that did reach Xero
@@ -557,14 +559,16 @@ class XeroService extends Service
      * One line per item paid for, each under that product's income account,
      * when the lines add up to what was paid; otherwise a single line.
      */
-    private function lineItems(XeroConnection $connection, ?Invoice $invoice, float $amount, string $payer): array
+    private function lineItems(XeroConnection $connection, ?Invoice $invoice, float $amount, string $payer, int $paymentId): array
     {
-        $suffix = $payer !== '' ? ' - ' . $payer : '';
+        // Our payment number goes on every line, so an entry can always be traced back.
+        $tag = ' (Edfundo Pay #' . $paymentId . ')';
+        $describe = fn (string $title) => mb_substr($title . ($payer !== '' ? ' - ' . $payer : ''), 0, 400 - mb_strlen($tag)) . $tag;
         $details = $invoice?->invoiceDetails ?? collect();
 
         if ($details->isNotEmpty() && abs(round((float) $details->sum('fee'), 2) - $amount) < 0.01) {
             return $details->map(fn ($detail) => [
-                'Description' => mb_substr(($detail->title ?: 'Payment') . $suffix, 0, 400),
+                'Description' => $describe($detail->title ?: 'Payment'),
                 'Quantity' => 1,
                 'UnitAmount' => round((float) $detail->fee, 2),
                 'AccountCode' => $detail->product?->xero_account_code ?: $connection->default_account_code,
@@ -572,7 +576,7 @@ class XeroService extends Service
         }
 
         return [[
-            'Description' => mb_substr(($details->first()?->title ?: 'Payment') . $suffix, 0, 400),
+            'Description' => $describe($details->first()?->title ?: 'Payment'),
             'Quantity' => 1,
             'UnitAmount' => $amount,
             'AccountCode' => $details->first()?->product?->xero_account_code ?: $connection->default_account_code,

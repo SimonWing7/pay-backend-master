@@ -259,14 +259,15 @@ class XeroTest extends TestCase
         $tx = $this->transactionPuts[0]['body']['BankTransactions'][0];
         $this->assertSame('RECEIVE', $tx['Type']);
         $this->assertSame('bank-1', $tx['BankAccount']['AccountID']);
-        $this->assertSame('Edfundo Pay #' . $payment->id, $tx['Reference']);
+        // The wording the payer's bank is sent: invoice id (no reference set) and merchant name.
+        $this->assertSame('Pay ' . $payment->invoice_id . ' Twedex', $tx['Reference']);
         $this->assertSame('NoTax', $tx['LineAmountTypes']);
         $this->assertSame('AUTHORISED', $tx['Status']);
         $this->assertSame(now()->dubai()->toDateString(), $tx['Date']);
         $this->assertCount(1, $tx['LineItems']);
         $this->assertEquals(250.0, $tx['LineItems'][0]['UnitAmount']);
         $this->assertSame('200', $tx['LineItems'][0]['AccountCode']);
-        $this->assertSame('Year 7 Trip - Sara Parent', $tx['LineItems'][0]['Description']);
+        $this->assertSame('Year 7 Trip - Sara Parent (Edfundo Pay #' . $payment->id . ')', $tx['LineItems'][0]['Description']);
         $this->assertSame("edfundo-pay-{$payment->id}-0", $this->transactionPuts[0]['key']);
 
         $posting = XeroPaymentPosting::first();
@@ -274,6 +275,33 @@ class XeroTest extends TestCase
         $this->assertSame('tx-1', $posting->xero_transaction_id);
         $this->assertNotNull($posting->posted_at);
         $this->assertNotNull(XeroConnection::first()->last_posted_at);
+    }
+
+    public function test_the_xero_reference_is_the_wording_sent_to_the_payers_bank(): void
+    {
+        $this->connect();
+        $payment = $this->confirmedPayment();
+        $payment->invoice->update(['reference' => 'TRIP-2027-014']);
+
+        $this->runPoster();
+
+        $reference = $this->transactionPuts[0]['body']['BankTransactions'][0]['Reference'];
+        $this->assertSame('Pay TRIP-2027-014 Twedex', $reference);
+        $this->assertSame($payment->invoice->fresh()->bankNarrative(), $reference);
+    }
+
+    public function test_the_bank_wording_is_at_most_32_characters_and_never_cuts_a_character_in_half(): void
+    {
+        $long = Merchant::create(['name' => 'The International School of Dubai and Sharjah', 'email' => 'l@example.test', 'password' => 'password123', 'is_active' => true, 'must_change_password' => false]);
+        $invoice = Invoice::create(['merchant_id' => $long->id, 'total_fee' => 10, 'status' => InvoiceStatus::Draft, 'link_type' => 'open', 'reference' => 'INV-1']);
+        $this->assertSame('Pay INV-1 The International Scho', $invoice->bankNarrative());
+        $this->assertLessThanOrEqual(32, strlen($invoice->bankNarrative()));
+
+        $arabic = Merchant::create(['name' => 'مدرسة النخبة الدولية الخاصة', 'email' => 'a@example.test', 'password' => 'password123', 'is_active' => true, 'must_change_password' => false]);
+        $invoice = Invoice::create(['merchant_id' => $arabic->id, 'total_fee' => 10, 'status' => InvoiceStatus::Draft, 'link_type' => 'open', 'reference' => 'INV-2']);
+        $this->assertLessThanOrEqual(32, strlen($invoice->bankNarrative()));
+        $this->assertTrue(mb_check_encoding($invoice->bankNarrative(), 'UTF-8'));
+        $this->assertNotFalse(json_encode(['Reference' => $invoice->bankNarrative()]));
     }
 
     public function test_the_payer_becomes_a_contact_once_and_is_remembered(): void

@@ -150,7 +150,7 @@ transfer) after a link exists. Guards:
   1. refreshes the token if needed (under the lock),
   2. re-reads the Xero invoice (still AUTHORISED, amount due at least the payment),
   3. creates the payment in Xero: invoice, the chosen bank account, amount, date
-     (the Dubai-time date of confirmation), reference "Edfundo Pay #{payment id}",
+     (the Dubai-time date of confirmation), reference the same wording the payer's bank is sent ("Pay {link reference or id} {merchant}", 32 characters, so the statement line and the entry can match), our payment number on each line description,
   4. sends an idempotency key (`edfundo-payment-{id}`) so a retry after a timeout
      cannot create two payments,
   5. stores the Xero payment id and marks the posting posted.
@@ -288,7 +288,7 @@ What exists:
 - **Sending**: when a payment is confirmed (`confirmLeanPayment`), it is queued;
   `xero:post-payments` (every minute) records it in Xero as **received money**
   on the chosen bank account, with the payer found or created as a contact, one
-  line per item paid for, no tax, reference "Edfundo Pay #id", an idempotency key,
+  line per item paid for, no tax, the bank wording as its reference (our payment number is on each line), an idempotency key,
   and the retry schedule from section 5.4. Only payments confirmed **after** the
   setup is finished are sent.
 - **Visible**: each payment shows its Xero status; the Xero page lists recent
