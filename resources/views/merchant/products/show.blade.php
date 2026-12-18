@@ -214,7 +214,7 @@
             <form method="POST" action="{{ route('merchant.products.payers.send', $product->id) }}"
                 onsubmit="return confirm('Email a payment link to {{ $summary['sendable'] }} {{ $summary['sendable'] === 1 ? 'person' : 'people' }}? They go out in the background.');">
                 @csrf
-                <button type="submit" class="btn-primary py-2 text-sm"><i class="fas fa-paper-plane"></i> Send payment links ({{ number_format($summary['sendable']) }})</button>
+                <button type="submit" class="{{ $xero ? 'btn-secondary' : 'btn-primary' }} py-2 text-sm"><i class="fas fa-paper-plane"></i> Send payment links ({{ number_format($summary['sendable']) }})</button>
             </form>
             @endif
             @if($summary['retryable'] > 0)
@@ -236,18 +236,22 @@
 
     @if($xero)
     <div class="px-6 py-2 text-xs" style="background:#eff6ff;color:#1e40af;">
-        <i class="fab fa-xero"></i> Xero:
-        {{ number_format($xero['created']) }} in Xero.
-        @if($xero['pending'] > 0)
-            {{ number_format($xero['pending']) }} waiting to be created.
-        @endif
-        @if($xero['attention'] > 0)
-            <strong>{{ number_format($xero['attention']) }} need attention.</strong>
+        <strong>Xero:</strong>
+        @if($xero['created'] + $xero['pending'] + $xero['attention'] === 0)
+            no invoices created yet.
+        @else
+            {{ number_format($xero['created']) }} in Xero.
+            @if($xero['pending'] > 0)
+                {{ number_format($xero['pending']) }} waiting to be created.
+            @endif
+            @if($xero['attention'] > 0)
+                <strong>{{ number_format($xero['attention']) }} need attention.</strong>
+            @endif
         @endif
         @if($xero['blocker'])
             <span style="color:#92400e;">{{ $xero['blocker'] }}</span>
         @elseif($xero['ready'] > 0)
-            Create an invoice for each payer who still has to pay, then send them from Xero.
+            Create an invoice for each payer who still has to pay, then send them from Xero. Payers with a Xero invoice are not emailed links or reminders from Edfundo Pay.
         @endif
     </div>
     @endif
@@ -279,6 +283,7 @@
         @endif
     </form>
 
+    <div class="overflow-x-auto">
     <table class="data-table w-full">
         <thead>
             <tr>
@@ -355,26 +360,27 @@
                     @endif
                 </td>
                 <td class="text-right whitespace-nowrap">
+                    @php $inXero = $invoice->isInXero(); @endphp
                     @if($unpaid)
-                    <button type="button" class="text-gray-400 hover:text-purple-600 transition-colors text-xs font-medium mr-2"
+                    <button type="button" class="text-gray-400 hover:text-purple-600 transition-colors text-xs font-medium mr-3"
                         data-link="{{ route('public.invoice.show', $invoice->uuid) }}" onclick="copyPayerLink(this)"
                         title="Copy this person's payment link, e.g. to send by WhatsApp">
-                        <i class="fas fa-copy"></i> <span>Copy link</span>
+                        <i class="fas fa-copy"></i> <span class="hidden xl:inline">Copy link</span>
                     </button>
                     @endif
-                    @if($unpaid && $hasEmail)
+                    @if($unpaid && $hasEmail && !$inXero)
                     <form method="POST" action="{{ route('merchant.invoices.resend-link', $invoice->id) }}" class="inline">
                         @csrf
-                        <button type="submit" class="text-gray-400 hover:text-blue-600 transition-colors text-xs font-medium mr-2" title="Email this link now">
-                            <i class="fas fa-paper-plane"></i> {{ in_array($invoice->link_email_status, ['sent', null], true) ? 'Resend' : 'Send' }}
+                        <button type="submit" class="text-gray-400 hover:text-blue-600 transition-colors text-xs font-medium mr-3" title="Email this link now">
+                            <i class="fas fa-paper-plane"></i> <span class="hidden xl:inline">{{ in_array($invoice->link_email_status, ['sent', null], true) ? 'Resend' : 'Send' }}</span>
                         </button>
                     </form>
                     @endif
                     @if($unpaid)
                     <a href="{{ route('merchant.invoices.edit', ['id' => $invoice->id, 'product' => $product->id]) }}"
-                        class="text-gray-400 hover:text-amber-600 transition-colors text-xs font-medium mr-2"
+                        class="text-gray-400 hover:text-amber-600 transition-colors text-xs font-medium mr-3"
                         title="Change this person's amount, card payment link or due date">
-                        <i class="fas fa-pen"></i> Edit
+                        <i class="fas fa-pen"></i> <span class="hidden xl:inline">Edit</span>
                     </a>
                     @endif
                     @if($unpaid)
@@ -391,6 +397,7 @@
             @endforelse
         </tbody>
     </table>
+    </div>
 
     @if($payers->hasPages())
     <div class="px-6 py-4 border-t border-gray-100">{{ $payers->links() }}</div>
@@ -405,6 +412,9 @@
 <div class="card p-6 mb-6">
     <h3 class="text-sm font-semibold text-gray-700 mb-1">Payment Reminders</h3>
     <p class="text-xs text-gray-400 mb-4">Scheduled emails sent to anyone still unpaid under this product on the chosen date. Already-paid individuals are automatically skipped. Please note, that the reminders are sent from an Edfundo Pay email address.</p>
+    @if($xero && ($xero['created'] + $xero['pending']) > 0)
+    <p class="text-xs mb-4 px-3 py-2 rounded" style="background:#eff6ff;color:#1e40af;">Payers who have an invoice in Xero are not sent these reminders. Chase them from Xero, which sends reminders for its own invoices.</p>
+    @endif
 
     @if($reminders->count() > 0)
     <div class="space-y-2 mb-4">

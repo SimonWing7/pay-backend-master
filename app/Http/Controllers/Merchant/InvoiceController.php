@@ -182,6 +182,10 @@ class InvoiceController extends Controller
             return redirect()->back()->with('error', 'This individual has no email address on file.');
         }
 
+        if ($invoice->isInXero()) {
+            return redirect()->back()->with('error', 'This payer has an invoice in Xero, so their payment request is sent from Xero.');
+        }
+
         try {
             Mail::to($invoice->consumer->email)->send(new InvoicePaymentLinkMail($invoice));
             $invoice->forceFill(['link_email_status' => 'sent', 'link_emailed_at' => now(), 'link_email_error' => null])->save();

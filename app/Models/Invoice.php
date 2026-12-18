@@ -140,6 +140,22 @@ class Invoice extends Model
         return $this->hasOne(XeroInvoice::class);
     }
 
+    /**
+     * Payers who have (or are about to have) an invoice in the merchant's Xero are
+     * chased from Xero, so Edfundo Pay does not also email them a link or reminders.
+     */
+    public function scopeNotInXero($query)
+    {
+        return $query->whereDoesntHave('xeroInvoice', fn ($q) => $q->whereIn('status', [XeroInvoice::CREATED, XeroInvoice::PENDING]));
+    }
+
+    public function isInXero(): bool
+    {
+        $row = $this->xeroInvoice;
+
+        return $row !== null && in_array($row->status, [XeroInvoice::CREATED, XeroInvoice::PENDING], true);
+    }
+
     public function merchantEntity()
     {
         return $this->belongsTo(MerchantEntity::class);

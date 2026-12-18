@@ -153,6 +153,7 @@ class PayerService
     private function sendableQuery(Product $product, array $linkStatuses): Builder
     {
         return $this->payersQuery($product)
+            ->notInXero()
             ->where('status', InvoiceStatus::Draft->value)
             ->whereIn('link_email_status', $linkStatuses)
             ->whereHas('consumer', fn ($q) => $q->whereNotNull('email')->where('email', '!=', ''));

@@ -11,6 +11,8 @@ use App\Models\InvoiceDetail;
 use App\Models\Merchant;
 use App\Models\MerchantUser;
 use App\Models\Product;
+use App\Models\ProductReminder;
+use App\Mail\InvoiceReminderMail;
 use App\Models\XeroConnection;
 use App\Models\XeroContact;
 use App\Models\XeroInvoice;
@@ -1086,6 +1088,55 @@ class XeroTest extends TestCase
         $this->withSession(['merchant_member_id' => $staff->id])->actingAs($this->merchant, 'merchants')
             ->post(route('merchant.integrations.xero.pay-button'), ['confirmed' => 1])->assertRedirect();
         $this->assertNull(XeroConnection::first()->pay_button_confirmed_at);
+    }
+
+    public function test_payers_with_a_xero_invoice_are_not_emailed_links_or_reminders_by_edfundo_pay(): void
+    {
+        $product = $this->tripWithPayers(3);
+        $this->fakeXero();
+
+        $invoices = Invoice::orderBy('id')->get();
+        foreach ($invoices as $invoice) {
+            $invoice->forceFill(['link_email_status' => 'sent'])->save();
+        }
+
+        // The first payer has an invoice in Xero; the second is waiting for one; the third has neither.
+        XeroInvoice::create(['merchant_id' => $this->merchant->id, 'invoice_id' => $invoices[0]->id, 'status' => 'created', 'tenant_id' => 'tenant-1', 'xero_invoice_id' => 'x1', 'xero_invoice_number' => 'INV-001', 'amount' => 250]);
+        XeroInvoice::create(['merchant_id' => $this->merchant->id, 'invoice_id' => $invoices[1]->id, 'status' => 'pending', 'tenant_id' => 'tenant-1', 'amount' => 250]);
+
+        ProductReminder::create(['product_id' => $product->id, 'send_date' => now()->toDateString(), 'message' => 'Please pay.']);
+        $this->artisan('reminders:send')->assertExitCode(0);
+
+        Mail::assertSent(InvoiceReminderMail::class, 1);
+        Mail::assertSent(InvoiceReminderMail::class, fn ($m) => $m->hasTo('parent3@example.test'));
+    }
+
+    public function test_the_send_links_button_leaves_out_payers_who_have_a_xero_invoice(): void
+    {
+        $product = $this->tripWithPayers(3);
+        $this->fakeXero();
+
+        $this->assertSame(3, app(PayerService::class)->summary($product)['sendable']);
+
+        $first = Invoice::orderBy('id')->first();
+        XeroInvoice::create(['merchant_id' => $this->merchant->id, 'invoice_id' => $first->id, 'status' => 'created', 'tenant_id' => 'tenant-1', 'xero_invoice_id' => 'x1', 'xero_invoice_number' => 'INV-001', 'amount' => 250]);
+
+        $this->assertSame(2, app(PayerService::class)->summary($product)['sendable']);
+
+        $this->asOwner()->post(route('merchant.invoices.resend-link', $first->id))->assertSessionHas('error');
+        Mail::assertNothingSent();
+    }
+
+    public function test_the_reminders_section_says_xero_payers_are_chased_from_xero(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $this->fakeXero();
+
+        $this->asOwner()->get(route('merchant.products.show', $product->id))->assertOk()->assertDontSee('are not sent these reminders');
+
+        $this->createTripInvoices($product);
+
+        $this->asOwner()->get(route('merchant.products.show', $product->id))->assertOk()->assertSee('are not sent these reminders');
     }
 
     public function test_the_connection_knows_whether_xero_allowed_invoices(): void
