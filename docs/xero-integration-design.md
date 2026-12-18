@@ -341,3 +341,17 @@ email, online invoice, PDF, UAE e-invoice); whether Xero's payment-service
 "Pay now" button is open to us without partner approval; tax treatment per line.
 Fees: Edfundo's fee is billed monthly, not deducted from the deposit, so Xero shows
 the full amount per payment and one monthly charge for the fee.
+
+### 14.1 Bulk step built (product page)
+
+"Create invoices in Xero (N)" on a product's payer list queues an invoice for each
+unpaid payer that has none; `xero:create-invoices` (every minute, 12 per merchant a
+minute) creates them in Xero. Invoices carry the trip as the Reference, one line per
+child on the trip's income account, and no link text: the parent pays with the
+Pay by Bank button (Xero's custom payment URL, merchant sets it up once and confirms
+it on the Xero page; invoices are not created until they confirm). Nobody is emailed
+by Edfundo Pay. The payers table shows each payer's Xero status. Changing a payer's
+amount after the invoice is in Xero is refused; removing a payer reminds the merchant
+to void the Xero invoice. Not built: voiding/flagging an invoice that was voided or
+paid another way in Xero (the payment would be refused by Xero and land in
+"needs attention").

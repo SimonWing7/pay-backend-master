@@ -82,7 +82,7 @@ class PayerService
      */
     public function paginate(Product $product, array $filters, int $perPage = 50): LengthAwarePaginator
     {
-        $query = $this->payersQuery($product)->with(['consumer', 'invoiceDetails.consumer']);
+        $query = $this->payersQuery($product)->with(['consumer', 'invoiceDetails.consumer', 'xeroInvoice']);
 
         match ($filters['status'] ?? null) {
             'paid'   => $query->where('status', InvoiceStatus::Paid->value),

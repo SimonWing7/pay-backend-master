@@ -100,8 +100,9 @@ class ProductController extends Controller
             'q'      => $request->get('q'),
         ]);
         $reminders = $product->reminders()->orderBy('send_date')->get();
+        $xero = $this->xeroInvoicing($request, $product);
 
-        return view('merchant.products.show', compact('product', 'payments', 'totalPayments', 'totalAmount', 'summary', 'payers', 'reminders'));
+        return view('merchant.products.show', compact('product', 'payments', 'totalPayments', 'totalAmount', 'summary', 'payers', 'reminders', 'xero'));
     }
 
     public function edit(Request $request, int $id): View
@@ -235,5 +236,40 @@ class ProductController extends Controller
 
         return !empty($normalised) ? $normalised : null;
     }
-}
 
+    /**
+     * What the product page needs to offer "Create invoices in Xero": null when
+     * the merchant does not use Xero, otherwise the blocker (if any) and counts.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function xeroInvoicing(Request $request, \App\Models\Product $product): ?array
+    {
+        if (!config('xero.enabled')) {
+            return null;
+        }
+
+        $connection = \App\Models\XeroConnection::where('merchant_id', $request->user()->id)->first();
+
+        if (!$connection || !$connection->tenant_id || $connection->status === \App\Models\XeroConnection::STATUS_DISCONNECTED) {
+            return null;
+        }
+
+        $rows = \App\Models\XeroInvoice::query()
+            ->whereIn('invoice_id', $this->payerService->payersQuery($product)->select('invoices.id'))
+            ->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
+
+        $withoutInvoice = $this->payerService->payersQuery($product)
+            ->where('status', \App\Enums\InvoiceStatus::Draft->value)
+            ->whereDoesntHave('xeroInvoice', fn ($q) => $q->whereIn('status', [\App\Models\XeroInvoice::CREATED, \App\Models\XeroInvoice::PENDING]))
+            ->count();
+
+        return [
+            'blocker' => app(\App\Services\XeroService::class)->invoicingBlocker($connection),
+            'ready' => $withoutInvoice,
+            'created' => (int) ($rows[\App\Models\XeroInvoice::CREATED] ?? 0),
+            'pending' => (int) ($rows[\App\Models\XeroInvoice::PENDING] ?? 0),
+            'attention' => (int) (($rows[\App\Models\XeroInvoice::FAILED] ?? 0) + ($rows[\App\Models\XeroInvoice::NEEDS_ATTENTION] ?? 0)),
+        ];
+    }
+}

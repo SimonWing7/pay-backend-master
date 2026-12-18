@@ -34,4 +34,9 @@ return [
     // Payments sent to Xero per run of xero:post-payments (every minute). Xero
     // allows 60 calls a minute per organisation.
     'batch_size' => (int) env('XERO_BATCH_SIZE', 30),
+
+    // Invoices created in Xero per merchant per run of xero:create-invoices (every
+    // minute). Each one can take up to four Xero calls (finding or making the
+    // contact, then the invoice) against a limit of 60 a minute.
+    'invoice_batch_size' => (int) env('XERO_INVOICE_BATCH_SIZE', 12),
 ];

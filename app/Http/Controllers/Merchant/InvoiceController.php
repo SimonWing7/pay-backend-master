@@ -252,6 +252,14 @@ class InvoiceController extends Controller
                 ->withInput();
         }
 
+        // The invoice in Xero is already written with this amount and Xero's button
+        // checks it, so changing it here would stop that payer being able to pay.
+        if (isset($validator->validated()['total_fee'])
+            && abs((float) $validator->validated()['total_fee'] - (float) $invoice->total_fee) >= 0.01
+            && \App\Models\XeroInvoice::where('invoice_id', $invoice->id)->where('status', \App\Models\XeroInvoice::CREATED)->exists()) {
+            return redirect()->back()->withInput()->with('error', 'This payer already has an invoice in Xero, so the amount can\'t be changed here. Void that invoice in Xero first, then remove and re-add the payer with the new amount.');
+        }
+
         // Never allow status to be changed via this endpoint
         $updateData = collect($validator->validated())->except(['status'])->toArray();
 

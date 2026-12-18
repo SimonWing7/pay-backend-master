@@ -135,6 +135,11 @@ class Invoice extends Model
         return $this->belongsTo(Merchant::class);
     }
 
+    public function xeroInvoice()
+    {
+        return $this->hasOne(XeroInvoice::class);
+    }
+
     public function merchantEntity()
     {
         return $this->belongsTo(MerchantEntity::class);

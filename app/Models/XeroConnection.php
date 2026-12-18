@@ -12,7 +12,7 @@ class XeroConnection extends Model
     public const STATUS_DISCONNECTED = 'disconnected';
 
     protected $fillable = [
-        'merchant_id', 'pay_key', 'status', 'xero_connection_id', 'tenant_id', 'tenant_name', 'base_currency',
+        'merchant_id', 'pay_key', 'pay_button_confirmed_at', 'status', 'xero_connection_id', 'tenant_id', 'tenant_name', 'base_currency',
         'access_token', 'refresh_token', 'access_token_expires_at', 'scopes',
         'bank_account_id', 'bank_account_name', 'default_account_code', 'default_account_name',
         'last_error', 'last_posted_at', 'reconnect_notified_at', 'connected_at',
@@ -29,6 +29,7 @@ class XeroConnection extends Model
             'access_token_expires_at' => 'datetime',
             'last_posted_at' => 'datetime',
             'reconnect_notified_at' => 'datetime',
+            'pay_button_confirmed_at' => 'datetime',
             'connected_at' => 'datetime',
         ];
     }

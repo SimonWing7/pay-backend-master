@@ -223,9 +223,34 @@
                 <button type="submit" class="btn-secondary py-2 text-sm" style="color:#dc2626;"><i class="fas fa-redo"></i> Retry {{ number_format($summary['retryable']) }} failed</button>
             </form>
             @endif
+            @if($xero && !$xero['blocker'] && $xero['ready'] > 0)
+            <form method="POST" action="{{ route('merchant.products.payers.xero-invoices', $product->id) }}"
+                onsubmit="return confirm('Create {{ $xero['ready'] }} {{ $xero['ready'] === 1 ? 'invoice' : 'invoices' }} in Xero? They are created in the background and you send them from Xero. Edfundo Pay does not email these payers.');">
+                @csrf
+                <button type="submit" class="btn-primary py-2 text-sm"><i class="fas fa-file-invoice"></i> Create invoices in Xero ({{ number_format($xero['ready']) }})</button>
+            </form>
+            @endif
             <a href="{{ route('merchant.products.payers.export', $product->id) }}" class="btn-secondary py-2 text-sm"><i class="fas fa-download"></i> Export CSV</a>
         </div>
     </div>
+
+    @if($xero)
+    <div class="px-6 py-2 text-xs" style="background:#eff6ff;color:#1e40af;">
+        <i class="fab fa-xero"></i> Xero:
+        {{ number_format($xero['created']) }} in Xero.
+        @if($xero['pending'] > 0)
+            {{ number_format($xero['pending']) }} waiting to be created.
+        @endif
+        @if($xero['attention'] > 0)
+            <strong>{{ number_format($xero['attention']) }} need attention.</strong>
+        @endif
+        @if($xero['blocker'])
+            <span style="color:#92400e;">{{ $xero['blocker'] }}</span>
+        @elseif($xero['ready'] > 0)
+            Create an invoice for each payer who still has to pay, then send them from Xero.
+        @endif
+    </div>
+    @endif
 
     @if($summary['no_email'] > 0)
     <div class="px-6 py-2 text-xs" style="background:#fffbeb;color:#92400e;">
@@ -295,7 +320,17 @@
                 </td>
                 <td class="text-sm font-semibold text-gray-800 text-right">{{ number_format($invoice->total_fee, 2) }}</td>
                 <td>
-                    @if(!$hasEmail && $unpaid)
+                    @if($invoice->xeroInvoice && $invoice->xeroInvoice->status !== 'skipped')
+                        @php $xi = $invoice->xeroInvoice; @endphp
+                        @if($xi->isCreated())
+                            <span class="badge-info" title="Send this invoice from Xero">In Xero {{ $xi->xero_invoice_number }}</span>
+                        @elseif($xi->status === 'pending')
+                            <span class="badge-muted">Waiting for Xero</span>
+                        @else
+                            <span class="badge-danger" title="{{ $xi->last_error }}">Xero: {{ $xi->statusLabel() }}</span>
+                            @if($xi->last_error)<div class="text-xs text-gray-400" style="max-width:220px;">{{ \Illuminate\Support\Str::limit($xi->last_error, 90) }}</div>@endif
+                        @endif
+                    @elseif(!$hasEmail && $unpaid)
                         <span class="badge-warning">No email</span>
                     @elseif($invoice->link_email_status === 'not_sent')
                         <span class="badge-muted">Not sent</span>
@@ -344,7 +379,7 @@
                     @endif
                     @if($unpaid)
                     <form method="POST" action="{{ route('merchant.products.payers.remove', [$product->id, $invoice->id]) }}" class="inline"
-                        onsubmit="return confirm('Remove this payer from {{ addslashes($product->name) }}? Their payment link will stop working.');">
+                        onsubmit="return confirm('Remove this payer from {{ addslashes($product->name) }}? Their payment link will stop working.{{ $invoice->xeroInvoice?->isCreated() ? ' Their invoice in Xero is not changed, so void it in Xero too.' : '' }}');">
                         @csrf
                         <button type="submit" class="text-gray-400 hover:text-red-600 transition-colors text-xs" title="Remove from this product"><i class="fas fa-trash"></i></button>
                     </form>

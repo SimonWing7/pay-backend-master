@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Mail\XeroReconnectMail;
 use App\Models\AppUserPayment;
+use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Models\Merchant;
+use App\Models\Product;
 use App\Models\XeroConnection;
 use App\Models\XeroContact;
 use App\Models\XeroInvoice;
@@ -510,7 +512,7 @@ class XeroService extends Service
         $amount = round((float) $posting->amount, 2);
 
         // A link that has an invoice in Xero is paid against that invoice.
-        $xeroInvoice = $invoice ? XeroInvoice::where('invoice_id', $invoice->id)->first() : null;
+        $xeroInvoice = $invoice ? XeroInvoice::where('invoice_id', $invoice->id)->where('status', XeroInvoice::CREATED)->whereNotNull('xero_invoice_id')->first() : null;
         if ($xeroInvoice) {
             $this->payInvoice($connection, $posting, $payment, $invoice, $xeroInvoice, $amount);
 
@@ -609,16 +611,19 @@ class XeroService extends Service
     // -- Invoices -------------------------------------------------------------
 
     /**
-     * Create an approved invoice in the merchant's Xero for one payment link,
-     * with that link on it so the payer can pay from the invoice. Throws
-     * XeroApiException on any problem. TEST BUILD: the link goes in three
-     * places (the reference, the first line and the invoice's own URL field)
-     * so we can see which one shows up where.
+     * Create an approved invoice in the merchant's Xero for one payment link and
+     * mark its queue row as created. Throws XeroApiException on any problem.
+     *
+     * Options: `reference` (the invoice's Reference in Xero) and `link_in_text`
+     * (also print the pay link in the reference and first line; only the test
+     * card does, because real invoices carry the Pay by Bank button instead).
+     * The link is always in the invoice's URL field, which only the merchant sees.
      */
-    public function createInvoice(XeroConnection $connection, Invoice $invoice, string $payer, ?string $email): XeroInvoice
+    public function createInvoice(XeroConnection $connection, Invoice $invoice, string $payer, ?string $email, array $options = []): XeroInvoice
     {
         $invoice->loadMissing('invoiceDetails.product');
 
+        $linkInText = $options['link_in_text'] ?? true;
         $link = route('public.invoice.show', $invoice->uuid);
         $contactId = $this->contactId($connection, $payer, $email, $invoice->id);
         $amount = round((float) $invoice->total_fee, 2);
@@ -637,21 +642,30 @@ class XeroService extends Service
             ]];
         }
 
-        $lines[0]['Description'] .= "\nPay by bank: " . $link;
+        if ($linkInText) {
+            $lines[0]['Description'] .= "\nPay by bank: " . $link;
+        }
+
+        $reference = $linkInText ? 'Pay by bank: ' . $link : ($options['reference'] ?? null);
+
+        $body = [
+            'Type' => 'ACCREC',
+            'Contact' => ['ContactID' => $contactId],
+            'Date' => now()->dubai()->toDateString(),
+            'DueDate' => ($invoice->due_date ?? now()->dubai()->addDays(14))->toDateString(),
+            'CurrencyCode' => config('xero.currency'),
+            'LineAmountTypes' => 'NoTax',
+            'Status' => 'AUTHORISED',
+            'Url' => $link,
+            'LineItems' => $lines,
+        ];
+
+        if ($reference !== null && $reference !== '') {
+            $body['Reference'] = mb_substr($reference, 0, 255);
+        }
 
         $response = $this->request(
-            $connection, 'PUT', '/Invoices', [], ['Invoices' => [[
-                'Type' => 'ACCREC',
-                'Contact' => ['ContactID' => $contactId],
-                'Date' => now()->dubai()->toDateString(),
-                'DueDate' => ($invoice->due_date ?? now()->dubai()->addDays(14))->toDateString(),
-                'CurrencyCode' => config('xero.currency'),
-                'LineAmountTypes' => 'NoTax',
-                'Status' => 'AUTHORISED',
-                'Reference' => 'Pay by bank: ' . $link,
-                'Url' => $link,
-                'LineItems' => $lines,
-            ]]],
+            $connection, 'PUT', '/Invoices', [], ['Invoices' => [$body]],
             ['Idempotency-Key' => "edfundo-pay-invoice-{$invoice->id}"]
         );
 
@@ -662,15 +676,83 @@ class XeroService extends Service
             throw new XeroApiException($errors !== '' ? mb_substr($errors, 0, 500) : 'Xero did not confirm the invoice.', XeroApiException::PERMANENT);
         }
 
-        return XeroInvoice::create([
+        return XeroInvoice::updateOrCreate(['invoice_id' => $invoice->id], [
             'merchant_id' => $connection->merchant_id,
-            'invoice_id' => $invoice->id,
+            'status' => XeroInvoice::CREATED,
             'tenant_id' => $connection->tenant_id,
             'xero_invoice_id' => $created['InvoiceID'],
             'xero_invoice_number' => $created['InvoiceNumber'] ?? null,
             'xero_contact_id' => $contactId,
             'amount' => $amount,
+            'next_attempt_at' => null,
+            'last_error' => null,
+            'created_in_xero_at' => now(),
         ]);
+    }
+
+    /**
+     * Why this merchant cannot create invoices in Xero yet, in words for them,
+     * or null when they can.
+     */
+    public function invoicingBlocker(?XeroConnection $connection): ?string
+    {
+        if (!config('xero.enabled')) {
+            return 'Xero is not switched on.';
+        }
+
+        if (!$connection || !$connection->isActive() || !$connection->tenant_id) {
+            return 'Connect Xero first (Settings, Xero).';
+        }
+
+        if (!$connection->isConfigured()) {
+            return 'Choose your bank account and income account on the Xero settings page first.';
+        }
+
+        if (!$connection->canInvoice()) {
+            return 'Reconnect Xero once on the Xero settings page so it can allow invoices.';
+        }
+
+        if (!$connection->pay_button_confirmed_at) {
+            return 'Add the Pay by Bank button in Xero and confirm it on the Xero settings page first, so your payers can pay from their invoices.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Queue a Xero invoice for each unpaid payer of the product that has none
+     * yet, and put back in the queue any that failed or that Xero refused.
+     * Returns how many are now waiting. xero:create-invoices does the creating.
+     */
+    public function queueInvoices(XeroConnection $connection, Product $product): int
+    {
+        $invoices = app(PayerService::class)->payersQuery($product)
+            ->where('status', InvoiceStatus::Draft->value)
+            ->with('xeroInvoice')
+            ->get(['id', 'total_fee']);
+
+        $queued = 0;
+
+        foreach ($invoices as $invoice) {
+            $row = $invoice->xeroInvoice;
+
+            if ($row && !$row->canRetry() && $row->status !== XeroInvoice::SKIPPED) {
+                continue; // already in Xero, or already waiting
+            }
+
+            XeroInvoice::updateOrCreate(['invoice_id' => $invoice->id], [
+                'merchant_id' => $connection->merchant_id,
+                'status' => XeroInvoice::PENDING,
+                'tenant_id' => $connection->tenant_id,
+                'amount' => round((float) $invoice->total_fee, 2),
+                'attempts' => 0,
+                'next_attempt_at' => null,
+                'last_error' => null,
+            ]);
+            $queued++;
+        }
+
+        return $queued;
     }
 
     private function lineItems(XeroConnection $connection, ?Invoice $invoice, float $amount, string $payer, int $paymentId): array

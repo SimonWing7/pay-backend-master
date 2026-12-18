@@ -211,6 +211,25 @@ class XeroController extends Controller
         return back()->with('success', 'Saved. Payments confirmed from now on are sent to Xero.');
     }
 
+    /** The owner says they have (or have not) added the Pay by Bank button in Xero. */
+    public function confirmButton(Request $request): RedirectResponse
+    {
+        $this->ensureEnabled();
+
+        $connection = $this->connectionFor($request);
+
+        if (!$connection || !$connection->isActive()) {
+            return back()->with('error', 'Connect Xero first.');
+        }
+
+        $confirmed = $request->boolean('confirmed');
+        $connection->update(['pay_button_confirmed_at' => $confirmed ? now() : null]);
+
+        return back()->with('success', $confirmed
+            ? 'Thanks. You can now create invoices in Xero from a product\'s payer list.'
+            : 'Marked as not added. Invoices will not be created in Xero until you confirm it again.');
+    }
+
     /**
      * TEST BUILD: make a real payment link for a test parent and an invoice for
      * it in Xero, with the link on the invoice, so the owner can send it from

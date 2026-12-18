@@ -45,3 +45,6 @@ Schedule::command('xero:post-payments')->everyMinute()->withoutOverlapping();
 
 // Keep quiet Xero connections from expiring (Xero drops one unused for 60 days).
 Schedule::command('xero:keep-alive')->dailyAt('03:00')->timezone('Asia/Dubai')->withoutOverlapping();
+
+// Create queued payment-link invoices in merchants' Xero, a few per merchant a minute.
+Schedule::command('xero:create-invoices')->everyMinute()->withoutOverlapping();

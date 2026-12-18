@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Merchant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\XeroConnection;
+use App\Services\XeroService;
 use App\Services\PayerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ProductPayerController extends Controller
 {
-    public function __construct(protected PayerService $payers)
+    public function __construct(protected PayerService $payers, protected XeroService $xero)
     {
     }
 
@@ -90,6 +92,37 @@ class ProductPayerController extends Controller
         return $this->queuedResponse($product, $queued);
     }
 
+    /**
+     * Queue an invoice in the merchant's Xero for each unpaid payer who has none
+     * yet. They are created in the background; the merchant sends them from Xero.
+     */
+    public function xeroInvoices(Request $request, int $id): RedirectResponse
+    {
+        $product = $this->product($request, $id);
+        $connection = XeroConnection::where('merchant_id', $request->user()->id)->first();
+
+        if ($blocker = $this->xero->invoicingBlocker($connection)) {
+            return redirect()->route('merchant.products.show', $product->id)->with('error', $blocker);
+        }
+
+        $queued = $this->xero->queueInvoices($connection, $product);
+
+        if ($queued === 0) {
+            return redirect()->route('merchant.products.show', $product->id)
+                ->with('error', 'Everyone who still has to pay already has an invoice in Xero, or is waiting for one.');
+        }
+
+        $perMinute = (int) config('xero.invoice_batch_size', 12);
+        $minutes = (int) ceil($queued / max(1, $perMinute));
+
+        return redirect()->route('merchant.products.show', $product->id)->with(
+            'success',
+            "{$queued} " . ($queued === 1 ? 'invoice' : 'invoices') . " queued for Xero. They are created in the background, about {$perMinute} a minute"
+            . ($minutes > 1 ? ", so allow roughly {$minutes} minutes" : '')
+            . '. Refresh this page to watch the status, then send them from Xero.'
+        );
+    }
+
     public function retry(Request $request, int $id): RedirectResponse
     {
         $product = $this->product($request, $id);
@@ -112,7 +145,12 @@ class ProductPayerController extends Controller
                 ->with('error', 'That payer has already paid or has been removed, so it can\'t be removed.');
         }
 
-        return redirect()->route('merchant.products.show', $product->id)->with('success', 'Payer removed from this product.');
+        $inXero = \App\Models\XeroInvoice::where('invoice_id', $invoiceId)->where('status', \App\Models\XeroInvoice::CREATED)->exists();
+
+        return redirect()->route('merchant.products.show', $product->id)->with(
+            'success',
+            'Payer removed from this product.' . ($inXero ? ' Their invoice in Xero is not changed: void it in Xero too.' : '')
+        );
     }
 
     public function export(Request $request, int $id): StreamedResponse

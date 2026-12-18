@@ -50,6 +50,7 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchan
         Route::post('/{id}/payers/import', [App\Http\Controllers\Merchant\ProductPayerController::class, 'import'])->name('payers.import');
         Route::post('/{id}/payers', [App\Http\Controllers\Merchant\ProductPayerController::class, 'store'])->name('payers.store');
         Route::post('/{id}/payers/send', [App\Http\Controllers\Merchant\ProductPayerController::class, 'send'])->name('payers.send');
+        Route::post('/{id}/payers/xero-invoices', [App\Http\Controllers\Merchant\ProductPayerController::class, 'xeroInvoices'])->name('payers.xero-invoices');
         Route::post('/{id}/payers/retry', [App\Http\Controllers\Merchant\ProductPayerController::class, 'retry'])->name('payers.retry');
         Route::get('/{id}/payers/export', [App\Http\Controllers\Merchant\ProductPayerController::class, 'export'])->name('payers.export');
         Route::get('/{id}/payers/template', [App\Http\Controllers\Merchant\ProductPayerController::class, 'template'])->name('payers.template');
@@ -141,6 +142,7 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchan
         Route::get('/callback', [$c, 'callback'])->name('integrations.xero.callback');
         Route::post('/organisation', [$c, 'organisation'])->name('integrations.xero.organisation');
         Route::post('/settings', [$c, 'settings'])->name('integrations.xero.settings');
+        Route::post('/pay-button', [$c, 'confirmButton'])->name('integrations.xero.pay-button');
         Route::post('/test-invoice', [$c, 'testInvoice'])->name('integrations.xero.test-invoice');
         Route::post('/postings/{id}/retry', [$c, 'retry'])->whereNumber('id')->name('integrations.xero.retry');
         Route::post('/disconnect', [$c, 'disconnect'])->name('integrations.xero.disconnect');

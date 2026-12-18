@@ -249,6 +249,18 @@
             <li>Back in Settings, Sales, Online payment services, select <strong>Connected services</strong> at the top and click <strong>Manage themes</strong>.</li>
             <li>Next to the invoice theme you use, choose <strong>Edfundo Pay</strong> from the drop-down and click Save. Until you do this the button does not appear on invoices.</li>
         </ol>
+        <form method="POST" action="{{ route('merchant.integrations.xero.pay-button') }}" class="mt-4 flex items-center gap-3">
+            @csrf
+            @if($connection->pay_button_confirmed_at)
+                <input type="hidden" name="confirmed" value="0">
+                <span class="badge-success"><i class="fas fa-check"></i> Added, confirmed {{ $connection->pay_button_confirmed_at->dubai()->format('d M Y') }}</span>
+                <button type="submit" class="text-xs text-gray-400 hover:text-blue-600">Undo</button>
+            @else
+                <input type="hidden" name="confirmed" value="1">
+                <button type="submit" class="btn-secondary text-sm">I have added the button in Xero</button>
+                <span class="text-xs text-gray-400">Invoices are only created in Xero once you confirm this.</span>
+            @endif
+        </form>
         <script>
             document.getElementById('xero-pay-copy').addEventListener('click', function () {
                 var box = document.getElementById('xero-pay-url');

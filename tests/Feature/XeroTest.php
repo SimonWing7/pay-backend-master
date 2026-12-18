@@ -15,6 +15,7 @@ use App\Models\XeroConnection;
 use App\Models\XeroContact;
 use App\Models\XeroInvoice;
 use App\Models\XeroPaymentPosting;
+use App\Services\PayerService;
 use App\Services\PaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -856,6 +857,235 @@ class XeroTest extends TestCase
         $key = XeroConnection::first()->pay_key;
         $this->assertNotEmpty($key);
         $this->assertGreaterThanOrEqual(32, strlen($key));
+    }
+
+    // -- bulk: create a trip's invoices in Xero -----------------------------
+
+    /** A product with payers, and a Xero connection ready to invoice. */
+    private function tripWithPayers(int $payers = 3, array $connection = []): Product
+    {
+        $this->connect($connection + ['scopes' => self::INVOICE_SCOPES, 'pay_button_confirmed_at' => now()]);
+
+        $product = Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Japan 2027', 'description' => '', 'fee' => 250, 'state' => 'active', 'xero_account_code' => '210']);
+
+        foreach (range(1, $payers) as $i) {
+            app(PayerService::class)->addOne($product, ['name' => "Parent {$i}", 'student_name' => "Child {$i}", 'email' => "parent{$i}@example.test", 'amount' => 250]);
+        }
+
+        return $product;
+    }
+
+    private function createTripInvoices(Product $product): \Illuminate\Testing\TestResponse
+    {
+        return $this->asOwner()->post(route('merchant.products.payers.xero-invoices', $product->id));
+    }
+
+    public function test_a_trips_unpaid_payers_are_queued_and_then_created_in_xero(): void
+    {
+        $product = $this->tripWithPayers(3);
+        $this->fakeXero();
+
+        $this->createTripInvoices($product)->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(3, XeroInvoice::where('status', 'pending')->count());
+        $this->assertCount(0, $this->invoicePuts, 'nothing is sent while the request is open');
+
+        Artisan::call('xero:create-invoices');
+
+        $this->assertCount(3, $this->invoicePuts);
+        $this->assertSame(3, XeroInvoice::where('status', 'created')->whereNotNull('xero_invoice_number')->count());
+
+        $sent = $this->invoicePuts[0]['body']['Invoices'][0];
+        $this->assertSame('Japan 2027', $sent['Reference'], 'the trip, not a long link');
+        $this->assertStringNotContainsString('http', $sent['LineItems'][0]['Description']);
+        $this->assertStringStartsWith('http', $sent['Url']);
+        $this->assertSame('210', $sent['LineItems'][0]['AccountCode'], "the trip's own income account");
+        $this->assertSame('AUTHORISED', $sent['Status']);
+
+        // Nobody is emailed by Edfundo Pay.
+        Mail::assertNothingSent();
+        $this->assertSame(0, Invoice::where('link_email_status', 'queued')->count());
+
+        Artisan::call('xero:create-invoices');
+        $this->assertCount(3, $this->invoicePuts, 'a second run creates nothing more');
+    }
+
+    public function test_clicking_again_does_not_create_a_second_invoice_for_anyone(): void
+    {
+        $product = $this->tripWithPayers(2);
+        $this->fakeXero();
+
+        $this->createTripInvoices($product)->assertSessionHas('success');
+        Artisan::call('xero:create-invoices');
+        $this->createTripInvoices($product)->assertSessionHas('error');
+        Artisan::call('xero:create-invoices');
+
+        $this->assertCount(2, $this->invoicePuts);
+        $this->assertSame(2, XeroInvoice::count());
+    }
+
+    public function test_invoices_are_created_a_few_at_a_time(): void
+    {
+        $product = $this->tripWithPayers(3);
+        $this->fakeXero();
+        config(['xero.invoice_batch_size' => 2]);
+
+        $this->createTripInvoices($product);
+
+        Artisan::call('xero:create-invoices');
+        $this->assertCount(2, $this->invoicePuts);
+
+        Artisan::call('xero:create-invoices');
+        $this->assertCount(3, $this->invoicePuts);
+    }
+
+    public function test_invoices_wait_until_the_pay_button_is_confirmed_and_xero_allows_invoices(): void
+    {
+        $product = $this->tripWithPayers(2, ['pay_button_confirmed_at' => null]);
+        $this->fakeXero();
+
+        $this->createTripInvoices($product)->assertSessionHas('error');
+        $this->assertSame(0, XeroInvoice::count());
+
+        XeroConnection::first()->update(['pay_button_confirmed_at' => now(), 'scopes' => 'offline_access accounting.contacts']);
+        $this->createTripInvoices($product)->assertSessionHas('error');
+        $this->assertSame(0, XeroInvoice::count());
+    }
+
+    public function test_someone_who_paid_while_waiting_is_not_invoiced(): void
+    {
+        $product = $this->tripWithPayers(2);
+        $this->fakeXero();
+
+        $this->createTripInvoices($product);
+        $paid = Invoice::orderBy('id')->first();
+        $paid->update(['status' => InvoiceStatus::Paid]);
+
+        Artisan::call('xero:create-invoices');
+
+        $this->assertCount(1, $this->invoicePuts);
+        $this->assertSame('skipped', XeroInvoice::where('invoice_id', $paid->id)->value('status'));
+    }
+
+    public function test_an_invoice_xero_refuses_is_flagged_and_can_be_queued_again(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $this->fakeXero(['invoice' => fn () => Http::response(['Elements' => [['ValidationErrors' => [['Message' => 'Account code 210 is not a valid code']]]]], 400)]);
+
+        $this->createTripInvoices($product);
+        Artisan::call('xero:create-invoices');
+
+        $row = XeroInvoice::firstOrFail();
+        $this->assertSame('needs_attention', $row->status);
+        $this->assertStringContainsString('210', (string) $row->last_error);
+
+        $this->fakeXero();
+        $this->createTripInvoices($product)->assertSessionHas('success');
+        Artisan::call('xero:create-invoices');
+
+        $this->assertSame('created', $row->fresh()->status);
+        $this->assertSame(1, XeroInvoice::count());
+    }
+
+    public function test_a_busy_xero_leaves_the_invoice_waiting_to_try_again(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $this->fakeXero(['invoice' => fn () => Http::response('down', 503)]);
+
+        $this->createTripInvoices($product);
+        Artisan::call('xero:create-invoices');
+
+        $row = XeroInvoice::firstOrFail();
+        $this->assertSame('pending', $row->status);
+        $this->assertSame(1, $row->attempts);
+        $this->assertTrue($row->next_attempt_at->isFuture());
+
+        Artisan::call('xero:create-invoices');
+        $this->assertSame(1, $row->fresh()->attempts, 'not retried before its time');
+    }
+
+    public function test_the_product_page_offers_the_button_and_shows_each_payers_xero_status(): void
+    {
+        $product = $this->tripWithPayers(2);
+        $this->fakeXero();
+
+        $this->asOwner()->get(route('merchant.products.show', $product->id))
+            ->assertOk()->assertSee('Create invoices in Xero (2)');
+
+        $this->createTripInvoices($product);
+        $this->asOwner()->get(route('merchant.products.show', $product->id))
+            ->assertOk()->assertSee('Waiting for Xero')->assertDontSee('Create invoices in Xero (');
+
+        Artisan::call('xero:create-invoices');
+        $this->asOwner()->get(route('merchant.products.show', $product->id))
+            ->assertOk()->assertSee('In Xero INV-001')->assertSee('2 in Xero');
+
+        XeroConnection::first()->update(['pay_button_confirmed_at' => null]);
+        $this->asOwner()->get(route('merchant.products.show', $product->id))->assertOk()->assertSee('Pay by Bank button');
+    }
+
+    public function test_the_product_page_is_unchanged_for_a_merchant_without_xero(): void
+    {
+        $product = Product::create(['merchant_id' => $this->merchant->id, 'name' => 'Trip', 'description' => '', 'fee' => 100, 'state' => 'active']);
+
+        $this->asOwner()->get(route('merchant.products.show', $product->id))->assertOk()->assertDontSee('Create invoices in Xero');
+    }
+
+    public function test_the_amount_cannot_change_once_the_invoice_is_in_xero(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $this->fakeXero();
+        $this->createTripInvoices($product);
+        Artisan::call('xero:create-invoices');
+
+        $invoice = Invoice::firstOrFail();
+
+        $this->asOwner()->put(route('merchant.invoices.update', $invoice->id), ['total_fee' => 300])->assertSessionHas('error');
+        $this->assertEquals(250, $invoice->fresh()->total_fee);
+
+        $this->asOwner()->put(route('merchant.invoices.update', $invoice->id), ['total_fee' => 250, 'due_date' => '2027-02-01'])->assertSessionMissing('error');
+    }
+
+    public function test_the_amount_can_change_when_there_is_no_xero_invoice_yet(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $invoice = Invoice::firstOrFail();
+
+        $this->asOwner()->put(route('merchant.invoices.update', $invoice->id), ['total_fee' => 300])->assertSessionMissing('error');
+        $this->assertEquals(300, $invoice->fresh()->total_fee);
+    }
+
+    public function test_removing_a_payer_who_is_in_xero_says_to_void_it_there(): void
+    {
+        $product = $this->tripWithPayers(1);
+        $this->fakeXero();
+        $this->createTripInvoices($product);
+        Artisan::call('xero:create-invoices');
+
+        $invoice = Invoice::firstOrFail();
+        $this->asOwner()->post(route('merchant.products.payers.remove', [$product->id, $invoice->id]))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'void it in Xero'));
+    }
+
+    public function test_the_owner_confirms_the_pay_button_and_staff_cannot(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $this->asOwner()->post(route('merchant.integrations.xero.pay-button'), ['confirmed' => 1])->assertSessionHas('success');
+        $this->assertNotNull(XeroConnection::first()->pay_button_confirmed_at);
+
+        $this->asOwner()->post(route('merchant.integrations.xero.pay-button'), ['confirmed' => 0])->assertSessionHas('success');
+        $this->assertNull(XeroConnection::first()->pay_button_confirmed_at);
+
+        $staff = MerchantUser::create([
+            'merchant_id' => $this->merchant->id, 'name' => 'Staff Person', 'email' => 'staff2@twedex.test',
+            'password' => 'memberpass1', 'role' => 'staff',
+        ]);
+        $this->flushSession();
+        $this->withSession(['merchant_member_id' => $staff->id])->actingAs($this->merchant, 'merchants')
+            ->post(route('merchant.integrations.xero.pay-button'), ['confirmed' => 1])->assertRedirect();
+        $this->assertNull(XeroConnection::first()->pay_button_confirmed_at);
     }
 
     public function test_the_connection_knows_whether_xero_allowed_invoices(): void
