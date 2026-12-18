@@ -27,8 +27,9 @@
     <div class="card p-6">
         <h3 class="text-base font-semibold text-gray-800 mb-2">Send your payments to Xero</h3>
         <p class="text-sm text-gray-600 mb-3">
-            Connect your Xero organisation and every payment Edfundo Pay confirms is recorded in Xero for you, as received money
-            in the bank account you choose, with the payer as the contact. When the deposit appears in your Xero bank feed, Xero offers it as a match.
+            Connect your Xero organisation and every payment Edfundo Pay confirms is recorded in Xero for you, in the bank account you choose,
+            with the payer as the contact. A payment for an invoice that Edfundo Pay created in Xero is recorded against that invoice, which Xero then shows as paid.
+            Any other payment is recorded as received money. When the deposit appears in your Xero bank feed, Xero offers the entry as a match.
         </p>
         <ul class="text-sm text-gray-600 list-disc pl-5 mb-5 space-y-1">
             <li>Only payments confirmed after you finish setting this up are sent.</li>
@@ -332,8 +333,8 @@
         <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">How it works</h3>
         <ol class="text-sm text-gray-600 list-decimal pl-5 space-y-2">
             <li>A customer pays by bank and the payment is confirmed.</li>
-            <li>Within a minute it appears in Xero as received money, with the customer as the contact.</li>
-            <li>When your bank feed brings in the deposit, Xero offers this entry as the match for you to approve.</li>
+            <li>Within a minute it is recorded in Xero, with the customer as the contact: against their invoice if Edfundo Pay created one in Xero (Xero then shows it as paid), otherwise as received money.</li>
+            <li>When your bank feed brings in the deposit, Xero offers the entry as the match for you to approve.</li>
         </ol>
         <p class="text-xs text-gray-400 mt-4">Payments still awaiting bank confirmation are not sent until they are confirmed.</p>
     </div>
