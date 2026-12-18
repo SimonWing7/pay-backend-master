@@ -3,11 +3,16 @@
 namespace App\Http\Controllers\Merchant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Consumer;
+use App\Models\Invoice;
+use App\Models\InvoiceDetail;
 use App\Models\Product;
+use App\Models\XeroInvoice;
 use App\Models\XeroConnection;
 use App\Models\XeroPaymentPosting;
 use App\Services\XeroApiException;
 use App\Services\XeroService;
+use App\Enums\InvoiceStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -69,7 +74,11 @@ class XeroController extends Controller
             ? XeroPaymentPosting::where('merchant_id', $merchant->id)->whereIn('status', [XeroPaymentPosting::FAILED, XeroPaymentPosting::NEEDS_ATTENTION])->count()
             : 0;
 
-        return view('merchant.settings.xero', compact('connection', 'accounts', 'organisations', 'problem', 'products', 'postings', 'attention'));
+        $testInvoices = $connection
+            ? XeroInvoice::with('invoice')->where('merchant_id', $merchant->id)->latest('id')->limit(10)->get()
+            : collect();
+
+        return view('merchant.settings.xero', compact('connection', 'accounts', 'organisations', 'problem', 'products', 'postings', 'attention', 'testInvoices'));
     }
 
     public function connect(Request $request): RedirectResponse
@@ -200,6 +209,66 @@ class XeroController extends Controller
             ]));
 
         return back()->with('success', 'Saved. Payments confirmed from now on are sent to Xero.');
+    }
+
+    /**
+     * TEST BUILD: make a real payment link for a test parent and an invoice for
+     * it in Xero, with the link on the invoice, so the owner can send it from
+     * Xero and see how it looks. Paying the link records the payment against
+     * that invoice.
+     */
+    public function testInvoice(Request $request): RedirectResponse
+    {
+        $this->ensureEnabled();
+
+        $connection = $this->connectionFor($request);
+
+        if (!$connection || !$connection->isActive() || !$connection->isConfigured()) {
+            return back()->with('error', 'Connect Xero and save a bank account and an income account first.');
+        }
+
+        if (!$connection->canInvoice()) {
+            return back()->with('error', 'Reconnect Xero once so it can allow invoices.');
+        }
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
+            'amount' => 'required|numeric|min:1|max:100000',
+        ]);
+
+        $merchant = $request->user();
+        $consumer = Consumer::firstOrCreate(
+            ['merchant_id' => $merchant->id, 'email' => $data['email'], 'name' => $data['name']]
+        );
+
+        $invoice = Invoice::create([
+            'merchant_id' => $merchant->id,
+            'consumer_id' => $consumer->id,
+            'total_fee' => round((float) $data['amount'], 2),
+            'status' => InvoiceStatus::Draft,
+            'link_type' => 'batch',
+            'link_email_status' => 'not_sent',
+        ]);
+
+        InvoiceDetail::create([
+            'invoice_id' => $invoice->id,
+            'consumer_id' => $consumer->id,
+            'fee' => $invoice->total_fee,
+            'title' => 'Test invoice',
+        ]);
+
+        try {
+            $this->xero->createInvoice($connection, $invoice, $data['name'], $data['email']);
+        } catch (XeroApiException $e) {
+            // Nothing in Xero, so take our side back out rather than leave a link that goes nowhere.
+            $invoice->invoiceDetails()->forceDelete();
+            $invoice->forceDelete();
+
+            return back()->withInput()->with('error', 'Xero did not create the invoice: ' . $e->getMessage());
+        }
+
+        return back()->with('success', 'Invoice created in Xero. Open it there and send it to yourself to see how the link looks.');
     }
 
     public function retry(Request $request, int $id): RedirectResponse

@@ -13,6 +13,7 @@ use App\Models\MerchantUser;
 use App\Models\Product;
 use App\Models\XeroConnection;
 use App\Models\XeroContact;
+use App\Models\XeroInvoice;
 use App\Models\XeroPaymentPosting;
 use App\Services\PaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,6 +40,8 @@ class XeroTest extends TestCase
     /** Bodies of the PUT /Contacts and PUT /BankTransactions calls received. */
     private array $contactPuts = [];
     private array $transactionPuts = [];
+    private array $invoicePuts = [];
+    private array $paymentPuts = [];
 
     /** Http::fake adds a handler every time, and all of them run: register ours once. */
     private bool $faked = false;
@@ -81,6 +84,8 @@ class XeroTest extends TestCase
             ],
             'contacts_get' => fn (string $where) => [],
             'contact_put' => fn (array $body) => Http::response(['Contacts' => [['ContactID' => 'contact-' . count($this->contactPuts)]]], 200),
+            'invoice' => fn (array $body) => Http::response(['Invoices' => [['InvoiceID' => 'inv-' . count($this->invoicePuts), 'InvoiceNumber' => 'INV-00' . count($this->invoicePuts)]]], 200),
+            'payment' => fn (array $body) => Http::response(['Payments' => [['PaymentID' => 'pay-' . count($this->paymentPuts)]]], 200),
             'transaction' => fn (array $body) => Http::response(['BankTransactions' => [['BankTransactionID' => 'tx-' . count($this->transactionPuts)]]], 200),
         ], $overrides);
 
@@ -121,6 +126,17 @@ class XeroTest extends TestCase
                 $this->transactionPuts[] = ['body' => $request->data(), 'key' => $request->header('Idempotency-Key')[0] ?? null];
 
                 return ($this->xero['transaction'])($request->data());
+            }
+
+            if ($path === '/api.xro/2.0/Invoices' && $request->method() === 'PUT') {
+                $this->invoicePuts[] = ['body' => $request->data(), 'key' => $request->header('Idempotency-Key')[0] ?? null];
+
+                return ($this->xero['invoice'])($request->data());
+            }
+            if ($path === '/api.xro/2.0/Payments' && $request->method() === 'PUT') {
+                $this->paymentPuts[] = ['body' => $request->data(), 'key' => $request->header('Idempotency-Key')[0] ?? null];
+
+                return ($this->xero['payment'])($request->data());
             }
 
             return Http::response('unexpected ' . $request->method() . ' ' . $url, 500);
@@ -576,6 +592,163 @@ class XeroTest extends TestCase
         $this->runPoster();
 
         $this->assertSame('posted', XeroPaymentPosting::first()->status);
+    }
+
+    // -- invoices in Xero ---------------------------------------------------
+
+    private const INVOICE_SCOPES = 'offline_access accounting.banktransactions accounting.invoices accounting.payments accounting.contacts accounting.settings.read';
+
+    private function createTestInvoice(array $data = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->asOwner()->post(route('merchant.integrations.xero.test-invoice'), $data + [
+            'name' => 'Sara Parent', 'email' => 'sara@example.test', 'amount' => '250',
+        ]);
+    }
+
+    public function test_a_test_invoice_is_created_in_xero_with_the_pay_link_on_it(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $this->createTestInvoice()->assertRedirect()->assertSessionHas('success');
+
+        $invoice = Invoice::firstOrFail();
+        $link = route('public.invoice.show', $invoice->uuid);
+
+        $this->assertSame('batch', $invoice->link_type);
+        $this->assertEquals(250, $invoice->total_fee);
+
+        $this->assertCount(1, $this->invoicePuts);
+        $sent = $this->invoicePuts[0]['body']['Invoices'][0];
+        $this->assertSame('ACCREC', $sent['Type']);
+        $this->assertSame('AUTHORISED', $sent['Status']);
+        $this->assertSame('AED', $sent['CurrencyCode']);
+        $this->assertSame('NoTax', $sent['LineAmountTypes']);
+        $this->assertSame('contact-1', $sent['Contact']['ContactID']);
+        $this->assertSame($link, $sent['Url']);
+        $this->assertStringContainsString($link, $sent['Reference']);
+        $this->assertStringContainsString($link, $sent['LineItems'][0]['Description']);
+        $this->assertSame('200', $sent['LineItems'][0]['AccountCode']);
+        $this->assertEquals(250, $sent['LineItems'][0]['UnitAmount']);
+        $this->assertSame("edfundo-pay-invoice-{$invoice->id}", $this->invoicePuts[0]['key']);
+
+        $row = XeroInvoice::firstOrFail();
+        $this->assertSame($invoice->id, $row->invoice_id);
+        $this->assertSame('inv-1', $row->xero_invoice_id);
+        $this->assertSame('INV-001', $row->xero_invoice_number);
+    }
+
+    public function test_a_connection_made_before_invoices_must_reconnect_first(): void
+    {
+        $this->connect(['scopes' => 'offline_access accounting.banktransactions accounting.contacts accounting.settings.read']);
+        $this->fakeXero();
+
+        $this->createTestInvoice()->assertRedirect()->assertSessionHas('error');
+
+        $this->assertCount(0, $this->invoicePuts);
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_a_refused_invoice_leaves_no_payment_link_behind(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero(['invoice' => fn () => Http::response(['Message' => 'A validation exception occurred', 'Elements' => [['ValidationErrors' => [['Message' => 'Account code 200 is not a valid code']]]]], 400)]);
+
+        $this->createTestInvoice()->assertRedirect()->assertSessionHas('error');
+
+        $this->assertSame(0, Invoice::count());
+        $this->assertSame(0, InvoiceDetail::count());
+        $this->assertSame(0, XeroInvoice::count());
+    }
+
+    public function test_the_test_invoice_form_checks_its_input(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $this->createTestInvoice(['email' => 'not-an-email', 'amount' => '0'])->assertSessionHasErrors(['email', 'amount']);
+
+        $this->assertCount(0, $this->invoicePuts);
+    }
+
+    public function test_paying_a_link_with_a_xero_invoice_records_the_payment_against_that_invoice(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $payment = $this->confirmedPayment(250);
+        XeroInvoice::create([
+            'merchant_id' => $this->merchant->id, 'invoice_id' => $payment->invoice_id, 'tenant_id' => 'tenant-1',
+            'xero_invoice_id' => 'xinv-9', 'xero_invoice_number' => 'INV-009', 'xero_contact_id' => 'contact-77', 'amount' => 250,
+        ]);
+
+        Artisan::call('xero:post-payments');
+
+        $this->assertCount(0, $this->transactionPuts, 'not also recorded as received money');
+        $this->assertCount(1, $this->paymentPuts);
+        $sent = $this->paymentPuts[0]['body']['Payments'][0];
+        $this->assertSame('xinv-9', $sent['Invoice']['InvoiceID']);
+        $this->assertSame('bank-1', $sent['Account']['AccountID']);
+        $this->assertEquals(250, $sent['Amount']);
+        $this->assertSame($payment->invoice->bankNarrative(), $sent['Reference']);
+        $this->assertSame("edfundo-pay-{$payment->id}-0", $this->paymentPuts[0]['key']);
+
+        $posting = XeroPaymentPosting::firstOrFail();
+        $this->assertSame('posted', $posting->status);
+        $this->assertSame('pay-1', $posting->xero_transaction_id);
+        $this->assertSame('contact-77', $posting->xero_contact_id);
+    }
+
+    public function test_a_payment_xero_refuses_for_an_invoice_needs_attention(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero(['payment' => fn () => Http::response(['Elements' => [['ValidationErrors' => [['Message' => 'Payment amount exceeds the amount outstanding on this document']]]]], 400)]);
+
+        $payment = $this->confirmedPayment(250);
+        XeroInvoice::create([
+            'merchant_id' => $this->merchant->id, 'invoice_id' => $payment->invoice_id, 'tenant_id' => 'tenant-1',
+            'xero_invoice_id' => 'xinv-9', 'amount' => 250,
+        ]);
+
+        Artisan::call('xero:post-payments');
+
+        $posting = XeroPaymentPosting::firstOrFail();
+        $this->assertSame('needs_attention', $posting->status);
+        $this->assertStringContainsString('exceeds', (string) $posting->last_error);
+    }
+
+    public function test_links_without_a_xero_invoice_are_still_recorded_as_received_money(): void
+    {
+        $this->connect(['scopes' => self::INVOICE_SCOPES]);
+        $this->fakeXero();
+
+        $this->confirmedPayment(250);
+        Artisan::call('xero:post-payments');
+
+        $this->assertCount(1, $this->transactionPuts);
+        $this->assertCount(0, $this->paymentPuts);
+    }
+
+    public function test_the_page_offers_the_test_invoice_or_asks_for_a_reconnect(): void
+    {
+        $connection = $this->connect(['scopes' => 'offline_access accounting.contacts']);
+        $this->fakeXero();
+
+        $this->asOwner()->get(route('merchant.integrations.xero'))
+            ->assertOk()->assertSee('Try an invoice in Xero')->assertSee('Reconnect Xero once')->assertDontSee('Create invoice in Xero');
+
+        $connection->update(['scopes' => self::INVOICE_SCOPES]);
+        $this->createTestInvoice()->assertSessionHas('success');
+
+        $this->asOwner()->get(route('merchant.integrations.xero'))
+            ->assertOk()->assertSee('Create invoice in Xero')->assertSee('INV-001')->assertSee('Open the pay page');
+    }
+
+    public function test_the_connection_knows_whether_xero_allowed_invoices(): void
+    {
+        $this->assertTrue((new XeroConnection(['scopes' => self::INVOICE_SCOPES]))->canInvoice());
+        $this->assertFalse((new XeroConnection(['scopes' => 'offline_access accounting.invoices']))->canInvoice());
+        $this->assertFalse((new XeroConnection(['scopes' => null]))->canInvoice());
     }
 
     // -- keeping quiet connections alive ------------------------------------

@@ -68,6 +68,23 @@ class XeroConnection extends Model
             && $this->isConfigured();
     }
 
+    public function invoices()
+    {
+        return $this->hasMany(XeroInvoice::class, 'merchant_id', 'merchant_id');
+    }
+
+    /**
+     * Whether Xero allowed us to create invoices and record payments against
+     * them. Connections made before invoices were added lack these two and need
+     * the merchant to reconnect once.
+     */
+    public function canInvoice(): bool
+    {
+        $granted = preg_split('/\s+/', trim((string) $this->scopes)) ?: [];
+
+        return in_array('accounting.invoices', $granted, true) && in_array('accounting.payments', $granted, true);
+    }
+
     public function statusLabel(): string
     {
         return match ($this->status) {

@@ -167,6 +167,70 @@
     </form>
     @endif
 
+    {{-- Test invoice --}}
+    @if($connection->isConfigured() && $connection->isActive())
+    <div class="card p-6">
+        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-1">Try an invoice in Xero</h3>
+        <p class="text-xs text-gray-400 mb-4">
+            Creates a payment link for a test parent and an invoice for it in Xero, with the link on the invoice.
+            Open the invoice in Xero, send it to yourself and see how the link looks. If you pay the link, the payment is recorded against that invoice.
+        </p>
+
+        @if(!$connection->canInvoice())
+            <div class="flex items-center justify-between gap-4">
+                <p class="text-sm text-gray-600"><i class="fas fa-info-circle text-blue-500"></i> Reconnect Xero once so it can allow invoices. Your settings are kept.</p>
+                <a href="{{ route('merchant.integrations.xero.connect') }}" class="btn-primary flex-shrink-0">Reconnect Xero</a>
+            </div>
+        @else
+            <form method="POST" action="{{ route('merchant.integrations.xero.test-invoice') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                @csrf
+                <div>
+                    <label class="form-label" for="ti_name">Parent name</label>
+                    <input type="text" name="name" id="ti_name" class="form-input" value="{{ old('name') }}" required>
+                </div>
+                <div>
+                    <label class="form-label" for="ti_email">Parent email</label>
+                    <input type="email" name="email" id="ti_email" class="form-input" value="{{ old('email') }}" required>
+                </div>
+                <div>
+                    <label class="form-label" for="ti_amount">Amount (AED)</label>
+                    <input type="number" step="0.01" min="1" name="amount" id="ti_amount" class="form-input" value="{{ old('amount', '100') }}" required>
+                </div>
+                <div class="sm:col-span-3">
+                    <button type="submit" class="btn-primary">Create invoice in Xero</button>
+                </div>
+            </form>
+        @endif
+
+        @if($testInvoices->isNotEmpty())
+        <table class="w-full mt-5">
+            <thead>
+                <tr class="text-left text-xs text-gray-400 uppercase tracking-wide">
+                    <th class="py-2 font-semibold">Invoice</th>
+                    <th class="py-2 font-semibold">Amount</th>
+                    <th class="py-2 font-semibold">Pay link</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach($testInvoices as $row)
+                <tr class="border-t border-gray-100">
+                    <td class="py-2 text-sm">
+                        <a href="{{ $row->xeroUrl() }}" target="_blank" rel="noopener" class="font-medium text-gray-800 hover:text-blue-600">{{ $row->xero_invoice_number ?: 'Open in Xero' }}</a>
+                    </td>
+                    <td class="py-2 text-sm text-gray-700">AED {{ number_format($row->amount, 2) }}</td>
+                    <td class="py-2 text-sm">
+                        @if($row->invoice)
+                            <a href="{{ route('public.invoice.show', $row->invoice->uuid) }}" target="_blank" rel="noopener" class="text-xs text-blue-600">Open the pay page</a>
+                        @endif
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        @endif
+    </div>
+    @endif
+
     {{-- Recent payments --}}
     <div class="card overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">

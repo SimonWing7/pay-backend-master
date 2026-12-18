@@ -15,9 +15,10 @@ return [
     'redirect_uri' => env('XERO_REDIRECT_URI', ''),
 
     // Apps created after 2 March 2026 only accept Xero's granular scopes. These
-    // are the least we need: create received-money entries, find or create the
-    // payer as a contact, and read the chart of accounts and organisation.
-    'scopes' => env('XERO_SCOPES', 'offline_access accounting.banktransactions accounting.contacts accounting.settings.read'),
+    // are the least we need: create received-money entries and invoices, record
+    // payments against invoices, find or create the payer as a contact, and read
+    // the chart of accounts and organisation.
+    'scopes' => env('XERO_SCOPES', 'offline_access accounting.banktransactions accounting.invoices accounting.payments accounting.contacts accounting.settings.read'),
 
     'authorize_url' => 'https://login.xero.com/identity/connect/authorize',
     'token_url' => 'https://identity.xero.com/connect/token',

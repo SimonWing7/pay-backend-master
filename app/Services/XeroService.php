@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Merchant;
 use App\Models\XeroConnection;
 use App\Models\XeroContact;
+use App\Models\XeroInvoice;
 use App\Models\XeroPaymentPosting;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -508,6 +509,14 @@ class XeroService extends Service
         $invoice = $payment->invoice;
         $amount = round((float) $posting->amount, 2);
 
+        // A link that has an invoice in Xero is paid against that invoice.
+        $xeroInvoice = $invoice ? XeroInvoice::where('invoice_id', $invoice->id)->first() : null;
+        if ($xeroInvoice) {
+            $this->payInvoice($connection, $posting, $payment, $invoice, $xeroInvoice, $amount);
+
+            return;
+        }
+
         $payer = trim((string) ($payment->customer_name ?: $invoice?->consumer?->name));
         $email = $payment->customer_email ?: $invoice?->consumer?->email;
 
@@ -559,6 +568,111 @@ class XeroService extends Service
      * One line per item paid for, each under that product's income account,
      * when the lines add up to what was paid; otherwise a single line.
      */
+    /**
+     * Record a confirmed payment against the merchant's Xero invoice, which
+     * Xero then shows as paid. The payment carries the bank statement wording
+     * so the deposit can be matched to it in one click.
+     */
+    private function payInvoice(XeroConnection $connection, XeroPaymentPosting $posting, AppUserPayment $payment, Invoice $invoice, XeroInvoice $xeroInvoice, float $amount): void
+    {
+        $response = $this->request(
+            $connection, 'PUT', '/Payments', [], ['Payments' => [[
+                'Invoice' => ['InvoiceID' => $xeroInvoice->xero_invoice_id],
+                'Account' => ['AccountID' => $connection->bank_account_id],
+                'Date' => $posting->payment_date->toDateString(),
+                'Amount' => $amount,
+                'Reference' => $invoice->bankNarrative(),
+            ]]],
+            ['Idempotency-Key' => "edfundo-pay-{$payment->id}-{$posting->generation}"]
+        );
+
+        $record = $response['Payments'][0] ?? [];
+
+        $errors = collect($record['ValidationErrors'] ?? [])->pluck('Message')->filter()->implode(' ');
+        if ($errors !== '' || empty($record['PaymentID'])) {
+            throw new XeroApiException($errors !== '' ? mb_substr($errors, 0, 500) : 'Xero did not confirm the payment.', XeroApiException::PERMANENT);
+        }
+
+        // xero_transaction_id holds the Xero payment's id for these.
+        $posting->update([
+            'status' => XeroPaymentPosting::POSTED,
+            'xero_transaction_id' => $record['PaymentID'],
+            'xero_contact_id' => $xeroInvoice->xero_contact_id,
+            'posted_at' => now(),
+            'last_error' => null,
+            'next_attempt_at' => null,
+        ]);
+
+        $connection->update(['last_posted_at' => now(), 'last_error' => null]);
+    }
+
+    // -- Invoices -------------------------------------------------------------
+
+    /**
+     * Create an approved invoice in the merchant's Xero for one payment link,
+     * with that link on it so the payer can pay from the invoice. Throws
+     * XeroApiException on any problem. TEST BUILD: the link goes in three
+     * places (the reference, the first line and the invoice's own URL field)
+     * so we can see which one shows up where.
+     */
+    public function createInvoice(XeroConnection $connection, Invoice $invoice, string $payer, ?string $email): XeroInvoice
+    {
+        $invoice->loadMissing('invoiceDetails.product');
+
+        $link = route('public.invoice.show', $invoice->uuid);
+        $contactId = $this->contactId($connection, $payer, $email, $invoice->id);
+        $amount = round((float) $invoice->total_fee, 2);
+        $details = $invoice->invoiceDetails;
+
+        $lines = $details->map(fn ($detail) => [
+            'Description' => mb_substr(($detail->title ?: 'Payment') . ($payer !== '' ? ' - ' . $payer : ''), 0, 350),
+            'Quantity' => 1,
+            'UnitAmount' => round((float) $detail->fee, 2),
+            'AccountCode' => $detail->product?->xero_account_code ?: $connection->default_account_code,
+        ])->values()->all();
+
+        if ($lines === []) {
+            $lines = [[
+                'Description' => 'Payment', 'Quantity' => 1, 'UnitAmount' => $amount, 'AccountCode' => $connection->default_account_code,
+            ]];
+        }
+
+        $lines[0]['Description'] .= "\nPay by bank: " . $link;
+
+        $response = $this->request(
+            $connection, 'PUT', '/Invoices', [], ['Invoices' => [[
+                'Type' => 'ACCREC',
+                'Contact' => ['ContactID' => $contactId],
+                'Date' => now()->dubai()->toDateString(),
+                'DueDate' => ($invoice->due_date ?? now()->dubai()->addDays(14))->toDateString(),
+                'CurrencyCode' => config('xero.currency'),
+                'LineAmountTypes' => 'NoTax',
+                'Status' => 'AUTHORISED',
+                'Reference' => 'Pay by bank: ' . $link,
+                'Url' => $link,
+                'LineItems' => $lines,
+            ]]],
+            ['Idempotency-Key' => "edfundo-pay-invoice-{$invoice->id}"]
+        );
+
+        $created = $response['Invoices'][0] ?? [];
+
+        $errors = collect($created['ValidationErrors'] ?? [])->pluck('Message')->filter()->implode(' ');
+        if ($errors !== '' || empty($created['InvoiceID'])) {
+            throw new XeroApiException($errors !== '' ? mb_substr($errors, 0, 500) : 'Xero did not confirm the invoice.', XeroApiException::PERMANENT);
+        }
+
+        return XeroInvoice::create([
+            'merchant_id' => $connection->merchant_id,
+            'invoice_id' => $invoice->id,
+            'tenant_id' => $connection->tenant_id,
+            'xero_invoice_id' => $created['InvoiceID'],
+            'xero_invoice_number' => $created['InvoiceNumber'] ?? null,
+            'xero_contact_id' => $contactId,
+            'amount' => $amount,
+        ]);
+    }
+
     private function lineItems(XeroConnection $connection, ?Invoice $invoice, float $amount, string $payer, int $paymentId): array
     {
         // Our payment number goes on every line, so an entry can always be traced back.

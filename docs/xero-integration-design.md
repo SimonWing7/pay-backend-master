@@ -314,3 +314,30 @@ documentation and not from a live organisation: the scope names in
 accepted by a UAE organisation. If either is refused the message appears on the
 Xero page, and both are one-line changes (`XERO_SCOPES` in `.env`; the tax type
 in `XeroService::post`).
+
+
+## 14. Direction after the Twedex call (19 December 2026)
+
+Twedex want an invoice in Xero for each parent, with the payment link on it, sent
+from Xero. Edfundo Pay creates the invoice itself, so the section 2 problems
+mostly go away: each invoice has its own link (no invoice number to type), and the
+invoice is created approved so the amount is fixed. The static pay page in
+sections 2-3 is not needed for this route.
+
+Flow: upload parents (existing product payers flow) -> review -> "Create invoices
+in Xero" (replaces "send links") -> Twedex send from Xero -> parent pays the link ->
+on bank confirmation we record a payment against the Xero invoice, which Xero shows
+as paid -> one-click bank reconciliation, as with received-money entries.
+
+Built so far (test version): `xero_invoices` table; `XeroService::createInvoice()`
+(approved ACCREC invoice, link put in the reference, the first line and the
+invoice URL field so we can see which shows where); `payInvoice()` used by
+`post()` when the paid link has a Xero invoice; a "Try an invoice in Xero" card on
+the Xero settings page. New scopes `accounting.invoices accounting.payments`;
+connections made earlier must reconnect once (`XeroConnection::canInvoice()`).
+
+Still to find out from the test: where the link is visible and clickable (Xero
+email, online invoice, PDF, UAE e-invoice); whether Xero's payment-service
+"Pay now" button is open to us without partner approval; tax treatment per line.
+Fees: Edfundo's fee is billed monthly, not deducted from the deposit, so Xero shows
+the full amount per payment and one monthly charge for the fee.

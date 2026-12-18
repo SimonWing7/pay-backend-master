@@ -141,6 +141,7 @@ Route::middleware(['auth:merchants', 'merchant.member', 'merchant.2fa', 'merchan
         Route::get('/callback', [$c, 'callback'])->name('integrations.xero.callback');
         Route::post('/organisation', [$c, 'organisation'])->name('integrations.xero.organisation');
         Route::post('/settings', [$c, 'settings'])->name('integrations.xero.settings');
+        Route::post('/test-invoice', [$c, 'testInvoice'])->name('integrations.xero.test-invoice');
         Route::post('/postings/{id}/retry', [$c, 'retry'])->whereNumber('id')->name('integrations.xero.retry');
         Route::post('/disconnect', [$c, 'disconnect'])->name('integrations.xero.disconnect');
     });
