@@ -578,6 +578,83 @@ class XeroTest extends TestCase
         $this->assertSame('posted', XeroPaymentPosting::first()->status);
     }
 
+    // -- keeping quiet connections alive ------------------------------------
+
+    private function tokenCalls(): int
+    {
+        return Http::recorded(fn (Request $r) => str_contains($r->url(), '/connect/token'))->count();
+    }
+
+    public function test_an_idle_connection_is_refreshed_before_xero_lets_it_expire(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subDays(40)]);
+
+        Artisan::call('xero:keep-alive');
+
+        $connection = XeroConnection::first();
+        $this->assertSame(1, $this->tokenCalls());
+        $this->assertSame('new-refresh', $connection->refresh_token);
+        $this->assertTrue($connection->access_token_expires_at->isFuture(), 'the 60-day clock restarts');
+        $this->assertSame('active', $connection->status);
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_connection_used_recently_is_left_alone(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subDays(5)]);
+
+        Artisan::call('xero:keep-alive');
+
+        $this->assertSame(0, $this->tokenCalls());
+        $this->assertSame('old-refresh', XeroConnection::first()->refresh_token);
+    }
+
+    public function test_only_active_connections_are_refreshed(): void
+    {
+        $connection = $this->connect(['access_token_expires_at' => now()->subDays(40), 'status' => XeroConnection::STATUS_NEEDS_RECONNECT]);
+        Artisan::call('xero:keep-alive');
+
+        $connection->update(['status' => XeroConnection::STATUS_DISCONNECTED, 'refresh_token' => null]);
+        Artisan::call('xero:keep-alive');
+
+        $this->assertSame(0, $this->tokenCalls());
+    }
+
+    public function test_an_expired_connection_is_flagged_and_the_owner_emailed_once(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subDays(70)]);
+        $this->fakeXero(['token' => fn () => Http::response(['error' => 'invalid_grant'], 400)]);
+
+        Artisan::call('xero:keep-alive');
+        Artisan::call('xero:keep-alive');
+
+        $this->assertSame('needs_reconnect', XeroConnection::first()->status);
+        Mail::assertSent(XeroReconnectMail::class, 1);
+    }
+
+    public function test_a_xero_outage_leaves_the_connection_active_for_tomorrows_run(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subDays(40)]);
+        $this->fakeXero(['token' => fn () => Http::response('down', 503)]);
+
+        Artisan::call('xero:keep-alive');
+
+        $connection = XeroConnection::first();
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('old-refresh', $connection->refresh_token);
+        Mail::assertNothingSent();
+    }
+
+    public function test_keep_alive_does_nothing_when_the_feature_is_off(): void
+    {
+        $this->connect(['access_token_expires_at' => now()->subDays(40)]);
+        config(['xero.enabled' => false]);
+
+        Artisan::call('xero:keep-alive');
+
+        $this->assertSame(0, $this->tokenCalls());
+    }
+
     // -- connecting ---------------------------------------------------------
 
     public function test_connect_sends_the_merchant_to_xero_with_a_state(): void

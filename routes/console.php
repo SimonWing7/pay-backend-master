@@ -42,3 +42,6 @@ Schedule::command('webhooks:retry')->everyMinute()->withoutOverlapping();
 
 // Record confirmed payments in merchants' Xero (does nothing unless XERO_ENABLED=true).
 Schedule::command('xero:post-payments')->everyMinute()->withoutOverlapping();
+
+// Keep quiet Xero connections from expiring (Xero drops one unused for 60 days).
+Schedule::command('xero:keep-alive')->dailyAt('03:00')->timezone('Asia/Dubai')->withoutOverlapping();
