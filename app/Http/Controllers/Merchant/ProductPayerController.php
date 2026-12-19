@@ -48,7 +48,8 @@ class ProductPayerController extends Controller
 
         return redirect()->route('merchant.products.show', $product->id)
             ->with('success', $this->importMessage($result))
-            ->with('payer_skipped', array_slice($result['skipped_rows'], 0, 10));
+            ->with('payer_skipped', array_slice($result['skipped_rows'], 0, 10))
+            ->with('payer_warnings', array_slice($result['warnings'] ?? [], 0, 10));
     }
 
     public function store(Request $request, int $id): RedirectResponse
@@ -243,6 +244,9 @@ class ProductPayerController extends Controller
         }
         if ($r['skipped'] > 0) {
             $parts[] = "{$r['skipped']} " . ($r['skipped'] === 1 ? 'row' : 'rows') . ' skipped';
+        }
+        if (count($r['warnings'] ?? []) > 0) {
+            $parts[] = count($r['warnings']) . ' mobile ' . (count($r['warnings']) === 1 ? 'number' : 'numbers') . ' left blank (changed by Excel)';
         }
 
         return implode(', ', $parts) . '. Nothing has been emailed yet — check the list, then click "Send payment links".';

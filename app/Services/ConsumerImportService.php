@@ -57,7 +57,7 @@ class ConsumerImportService extends Service
             throw new \InvalidArgumentException('That file has ' . count($rows) . ' rows — the limit is ' . number_format($max) . ' per upload. Please split it into smaller files.');
         }
 
-        $stats = ['rows' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'consumer_ids' => [], 'amounts' => [], 'card_links' => [], 'skipped_rows' => []];
+        $stats = ['rows' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'consumer_ids' => [], 'amounts' => [], 'card_links' => [], 'skipped_rows' => [], 'warnings' => []];
 
         foreach ($rows as $row) {
             $stats['rows']++;
@@ -66,6 +66,18 @@ class ConsumerImportService extends Service
             $studentName = trim((string) $this->firstValue($row, ['student/player name', 'student name', 'player name', 'student']));
             $email = trim((string) $this->firstValue($row, ['parent email', 'email']));
             $mobile = trim((string) $this->firstValue($row, ['parent mobile', 'parent mobile number', 'mobile', 'mobile number', 'phone']));
+
+            // Excel turns a long number such as 971501234567 into "9.72E+11" and saves
+            // that text in the CSV, so the real digits are gone. Never keep it as the
+            // person's mobile number: leave it blank and say so.
+            $damagedMobile = $mobile !== '' && $this->isDamagedNumber($mobile) ? $mobile : null;
+            if ($damagedMobile !== null) {
+                $mobile = '';
+                $stats['warnings'][] = [
+                    'row' => $stats['rows'] + 1,
+                    'message' => "mobile number \"{$damagedMobile}\" was changed by Excel, so it was left blank",
+                ];
+            }
 
             $normalizedMobile = $this->normalizeMobile($mobile);
 
@@ -77,6 +89,7 @@ class ConsumerImportService extends Service
 
             $reason = match (true) {
                 !$name                                   => 'no parent name',
+                !$email && !$normalizedMobile && $damagedMobile !== null => "no email, and the mobile number \"{$damagedMobile}\" was changed by Excel (save the mobile column as Text and upload again)",
                 !$email && !$normalizedMobile            => 'no email or mobile number',
                 $rawAmount !== '' && $amount === null    => "amount \"{$rawAmount}\" is not a valid amount (use a number such as 14500 or 14,500.50)",
                 $rawCardLink !== '' && $cardLink === null => "card link \"{$rawCardLink}\" is not a valid web address (it must start with https://)",
@@ -93,12 +106,12 @@ class ConsumerImportService extends Service
             }
 
             $candidates = Consumer::where('merchant_id', $merchantId)
-                ->where(function ($q) use ($email, $mobile) {
+                ->where(function ($q) use ($email, $normalizedMobile) {
                     if ($email) {
                         $q->orWhere('email', $email);
                     }
-                    if ($mobile) {
-                        $q->orWhere('mobile_number', 'like', '%' . $this->normalizeMobile($mobile));
+                    if ($normalizedMobile) {
+                        $q->orWhere('mobile_number', 'like', '%' . $normalizedMobile);
                     }
                 })
                 ->orderBy('id')
@@ -206,6 +219,12 @@ class ConsumerImportService extends Service
         return null;
     }
 
+    /** "9.72E+11": a long number after Excel has rounded it into scientific notation. */
+    private function isDamagedNumber(string $value): bool
+    {
+        return (bool) preg_match('/^\d(\.\d+)?E[+-]?\d+$/i', trim($value));
+    }
+
     /**
      * Strips everything but digits and compares on the last 9 — UAE mobile
      * subscriber numbers are always 9 digits regardless of whether the
@@ -219,7 +238,7 @@ class ConsumerImportService extends Service
             return null;
         }
 
-        if (preg_match('/^\d(\.\d+)?E\+?\d+$/i', trim($mobile))) {
+        if ($this->isDamagedNumber($mobile)) {
             return null;
         }
 

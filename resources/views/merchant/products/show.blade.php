@@ -181,6 +181,16 @@
     </div>
     @endif
 
+    @if(session('payer_warnings'))
+    <div class="p-3 rounded-lg text-xs mb-3" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;">
+        <p class="font-semibold mb-1">Mobile numbers Excel changed:</p>
+        @foreach(session('payer_warnings') as $warning)
+            <div>Row {{ $warning['row'] }}: {{ $warning['message'] }}</div>
+        @endforeach
+        <p class="mt-1">To keep long numbers intact, format the mobile column as Text in Excel before saving the CSV, or write the number with a leading + (for example +971501234567).</p>
+    </div>
+    @endif
+
     <details {{ $errors->hasBag('addPayer') ? 'open' : '' }}>
         <summary class="text-xs font-medium cursor-pointer" style="color:#3d01bd;">Or add one person</summary>
         <form method="POST" action="{{ route('merchant.products.payers.store', $product->id) }}" class="grid grid-cols-1 md:grid-cols-6 gap-3 mt-3 items-start">

@@ -437,6 +437,66 @@ class ProductPayersTest extends TestCase
         });
     }
 
+    public function test_a_mobile_number_excel_turned_into_scientific_notation_is_left_blank(): void
+    {
+        $csv = "Parent Name,Student/Player Name,Parent Email,Parent Mobile,Amount\n"
+            . "Chris Daniels,Henry,chris@example.com,9.72E+11,100\n"
+            . "Sam Jones,Ella,sam@example.com,+971507654321,100\n";
+
+        $result = app(PayerService::class)->importCsv($this->term1, $csv, false);
+
+        $this->assertSame(2, $result['children']);
+        $this->assertCount(1, $result['warnings']);
+        $this->assertSame(2, $result['warnings'][0]['row']);
+        $this->assertNull(Consumer::where('email', 'chris@example.com')->value('mobile_number'));
+        $this->assertSame('+971507654321', Consumer::where('email', 'sam@example.com')->value('mobile_number'));
+    }
+
+    public function test_a_damaged_mobile_with_no_email_skips_the_row_and_says_why(): void
+    {
+        $csv = "Parent Name,Student/Player Name,Parent Email,Parent Mobile\nChris Daniels,Henry,,9.72E+11\n";
+
+        $result = app(PayerService::class)->importCsv($this->term1, $csv, false);
+
+        $this->assertSame(0, $result['children']);
+        $this->assertSame(1, $result['skipped']);
+        $this->assertStringContainsString('changed by Excel', $result['skipped_rows'][0]['reason']);
+    }
+
+    public function test_a_damaged_mobile_does_not_match_someone_else_by_accident(): void
+    {
+        $other = Consumer::create(['merchant_id' => $this->merchant->id, 'name' => 'Other Person', 'student_name' => 'Henry', 'email' => 'other@example.com', 'mobile_number' => '+971500000001']);
+
+        $csv = "Parent Name,Student/Player Name,Parent Email,Parent Mobile\nChris Daniels,Henry,chris@example.com,9.72E+11\n";
+        app(PayerService::class)->importCsv($this->term1, $csv, false);
+
+        $this->assertSame('Other Person', $other->fresh()->name, 'the existing person is left alone');
+        $this->assertSame(2, Consumer::where('merchant_id', $this->merchant->id)->count());
+    }
+
+    public function test_the_upload_message_and_page_mention_the_mangled_numbers(): void
+    {
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('payers.csv',
+            "Parent Name,Student/Player Name,Parent Email,Parent Mobile\nChris Daniels,Henry,chris@example.com,9.72E+11\n");
+
+        $this->actingAs($this->merchant, 'merchants')
+            ->post(route('merchant.products.payers.import', $this->term1->id), ['file' => $file])
+            ->assertRedirect()
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'left blank'))
+            ->assertSessionHas('payer_warnings');
+    }
+
+    public function test_the_clean_up_blanks_numbers_that_earlier_uploads_stored_damaged(): void
+    {
+        $bad = Consumer::create(['merchant_id' => $this->merchant->id, 'name' => 'Chris', 'email' => 'c1@example.com', 'mobile_number' => '9.72E+11']);
+        $good = Consumer::create(['merchant_id' => $this->merchant->id, 'name' => 'Sam', 'email' => 'c2@example.com', 'mobile_number' => '+971507654321']);
+
+        (include base_path('database/migrations/2026_12_20_110000_clear_damaged_mobile_numbers.php'))->up();
+
+        $this->assertNull($bad->fresh()->mobile_number);
+        $this->assertSame('+971507654321', $good->fresh()->mobile_number);
+    }
+
     public function test_reminders_list_the_children_too(): void
     {
         $invoice = app(InvoiceService::class)->addPayersToProduct($this->term1, [

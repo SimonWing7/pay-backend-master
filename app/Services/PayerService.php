@@ -42,6 +42,7 @@ class PayerService
                 'contacts_updated' => $import['updated'],
                 'skipped'          => $import['skipped'],
                 'skipped_rows'     => $import['skipped_rows'],
+                'warnings'         => $import['warnings'],
                 'invoices'         => $added['invoices']->count(),
                 'custom'           => $added['custom'],
                 'own_card_link'    => $added['own_card_link'],
